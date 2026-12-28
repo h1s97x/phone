@@ -1,0 +1,69 @@
+package com.zenkit.phone.domain
+
+import com.zenkit.phone.domain.contacts.ContactSearch
+import com.zenkit.phone.domain.model.PhoneContact
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class ContactSearchTest {
+
+    private val contacts = listOf(
+        PhoneContact(1, "张三", "13800138000"),
+        PhoneContact(2, "李四", "13912345678"),
+        PhoneContact(3, "王五", "010-12345678"),
+        PhoneContact(4, "Alice", "18600001111"),
+        PhoneContact(5, "bob", "13700000000"),
+    )
+
+    @Test
+    fun emptyQueryReturnsSortedContacts() {
+        assertEquals(
+            listOf("Alice", "bob", "李四", "王五", "张三"),
+            ContactSearch.filter(contacts, "").map { it.name },
+        )
+        assertEquals(
+            listOf("Alice", "bob", "李四", "王五", "张三"),
+            ContactSearch.filter(contacts, "   ").map { it.name },
+        )
+    }
+
+    @Test
+    fun searchByNameSubstring() {
+        assertEquals(listOf("张三"), ContactSearch.filter(contacts, "张").map { it.name })
+        assertEquals(listOf("Alice"), ContactSearch.filter(contacts, "LIC").map { it.name })
+    }
+
+    @Test
+    fun searchByPinyinInitialsPrefix() {
+        assertEquals(listOf("张三"), ContactSearch.filter(contacts, "zs").map { it.name })
+        assertEquals(listOf("张三"), ContactSearch.filter(contacts, "ZS").map { it.name })
+        assertEquals(listOf("李四"), ContactSearch.filter(contacts, "ls").map { it.name })
+        assertEquals(listOf("王五"), ContactSearch.filter(contacts, "ww").map { it.name })
+    }
+
+    @Test
+    fun searchByNumberFragment() {
+        assertEquals(listOf("张三"), ContactSearch.filter(contacts, "138").map { it.name })
+        assertEquals(listOf("张三"), ContactSearch.filter(contacts, "0013").map { it.name })
+        assertEquals(listOf("李四", "王五"), ContactSearch.filter(contacts, "1234").map { it.name })
+        // 输入带 +86 前缀也能命中本地号码。
+        assertEquals(listOf("张三"), ContactSearch.filter(contacts, "+86 138 0013 8000").map { it.name })
+    }
+
+    @Test
+    fun noMatchReturnsEmpty() {
+        assertEquals(emptyList(), ContactSearch.filter(contacts, "zzz"))
+        assertEquals(emptyList(), ContactSearch.filter(contacts, "99999"))
+    }
+
+    @Test
+    fun sortIsStableByInitialsThenName() {
+        // 张三、赵四首字母同为 ZS，按姓名排序：张在赵前。
+        val list = listOf(
+            PhoneContact(1, "赵四", "13600000001"),
+            PhoneContact(2, "张三", "13600000002"),
+            PhoneContact(3, "阿一", "13600000003"),
+        )
+        assertEquals(listOf("阿一", "张三", "赵四"), ContactSearch.sort(list).map { it.name })
+    }
+}
