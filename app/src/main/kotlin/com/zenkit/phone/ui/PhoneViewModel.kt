@@ -1,0 +1,361 @@
+package com.zenkit.phone.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.zenkit.phone.data.PermissionGateway
+import com.zenkit.phone.data.PhoneRepository
+import com.zenkit.phone.domain.calllog.CallCoordinator
+import com.zenkit.phone.domain.calllog.CallLogRules
+import com.zenkit.phone.domain.calllog.CallPlan
+import com.zenkit.phone.domain.contacts.ContactSearch
+import com.zenkit.phone.domain.dialer.DialMatcher
+import com.zenkit.phone.domain.dialer.DialerInput
+import com.zenkit.phone.domain.format.PhoneNumber
+import com.zenkit.phone.domain.model.PhoneContact
+import com.zenkit.phone.permissions.PhonePermissions
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * 电话主界面唯一 ViewModel：拨号输入、通话记录 / 联系人加载与筛选、权限状态、呼叫下发。
+ *
+ * @param externalScope 可注入协程作用域（单测用）；为空时使用 [viewModelScope]。
+ * @param ioDispatcher 数据读取所在调度器（单测可注入 Unconfined）。
+ */
+class PhoneViewModel(
+    private val repository: PhoneRepository,
+    private val permissions: PermissionGateway,
+    private val nowMillis: () -> Long = { System.currentTimeMillis() },
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val externalScope: CoroutineScope? = null,
+) : ViewModel() {
+
+    private val scope: CoroutineScope get() = externalScope ?: viewModelScope
+
+    private val _state = MutableStateFlow(PhoneUiState())
+    val state: StateFlow<PhoneUiState> = _state.asStateFlow()
+
+    private val _events = MutableSharedFlow<PhoneEvent>(extraBufferCapacity = 16)
+    val events: SharedFlow<PhoneEvent> = _events.asSharedFlow()
+
+    private var callLogJob: Job? = null
+    private var contactsJob: Job? = null
+    private var pendingCall: String? = null
+
+    /** 每次回到前台调用：同步权限状态，已授权时刷新通话记录与联系人。 */
+    fun onResume() {
+        val callLogGranted = permissions.hasCallLog()
+        val contactsGranted = permissions.hasContacts()
+        _state.update {
+            it.copy(
+                callLogPermission = permissionState(callLogGranted, PhonePermissions.READ_CALL_LOG),
+                contactsPermission = permissionState(contactsGranted, PhonePermissions.READ_CONTACTS),
+            )
+        }
+        if (callLogGranted) {
+            loadCallLogs()
+        } else {
+            callLogJob?.cancel()
+            _state.update {
+                it.copy(
+                    callLogs = emptyList(),
+                    callLogSections = emptyList(),
+                    callLogLoaded = false,
+                    callLogLoading = false,
+                    callLogError = null,
+                )
+            }
+        }
+        if (contactsGranted) {
+            loadContacts()
+        } else {
+            contactsJob?.cancel()
+            _state.update {
+                it.copy(
+                    contacts = emptyList(),
+                    filteredContacts = emptyList(),
+                    contactsLoaded = false,
+                    contactsLoading = false,
+                    contactsError = null,
+                    dialMatches = emptyList(),
+                )
+            }
+        }
+    }
+
+    // ---------- 导航与拨号输入 ----------
+
+    fun selectTab(tab: PhoneTab) {
+        _state.update { it.copy(tab = tab) }
+    }
+
+    fun onDigit(digit: Char) {
+        updateDialInput(DialerInput.append(_state.value.dialInput, digit))
+    }
+
+    fun onZeroLongPress() {
+        updateDialInput(DialerInput.longPressZero(_state.value.dialInput))
+    }
+
+    fun onBackspace() {
+        updateDialInput(DialerInput.backspace(_state.value.dialInput))
+    }
+
+    fun onClearDial() {
+        updateDialInput(DialerInput.clear())
+    }
+
+    /** 点击拨号联想项：把联系人号码填入拨号盘，等待用户确认拨出。 */
+    fun selectContact(contact: PhoneContact) {
+        val target = PhoneNumber.dialTarget(contact.number).ifEmpty { contact.number }
+        updateDialInput(target)
+    }
+
+    private fun updateDialInput(value: String) {
+        _state.update {
+            it.copy(
+                dialInput = value,
+                dialMatches = DialMatcher.match(it.contacts, value),
+            )
+        }
+    }
+
+    // ---------- 通话记录 ----------
+
+    fun onCallLogQueryChange(query: String) {
+        _state.update { it.copy(callLogQuery = query).rebuildCallLog() }
+    }
+
+    fun onMissedOnlyChange(missedOnly: Boolean) {
+        _state.update { it.copy(missedOnly = missedOnly).rebuildCallLog() }
+    }
+
+    fun clearCallLogFilters() {
+        _state.update { it.copy(callLogQuery = "", missedOnly = false).rebuildCallLog() }
+    }
+
+    fun retryCallLogs() {
+        if (permissions.hasCallLog()) loadCallLogs()
+    }
+
+    private fun loadCallLogs() {
+        callLogJob?.cancel()
+        val showLoading = !_state.value.callLogLoaded
+        _state.update { it.copy(callLogLoading = showLoading, callLogError = null) }
+        callLogJob = scope.launch {
+            val result = io { repository.loadCallLogs() }
+            result.onSuccess { entries ->
+                _state.update {
+                    it.copy(
+                        callLogs = entries,
+                        callLogLoaded = true,
+                        callLogLoading = false,
+                        callLogError = null,
+                    ).rebuildCallLog()
+                }
+            }.onFailure { error ->
+                if (error is SecurityException) {
+                    _state.update {
+                        it.copy(
+                            callLogLoading = false,
+                            callLogPermission = PermissionUiState.DENIED,
+                        )
+                    }
+                } else {
+                    _state.update {
+                        it.copy(
+                            callLogLoading = false,
+                            callLogError = if (it.callLogs.isEmpty()) "读取通话记录失败，请稍后重试" else it.callLogError,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------- 联系人 ----------
+
+    fun onContactsQueryChange(query: String) {
+        _state.update {
+            it.copy(
+                contactsQuery = query,
+                filteredContacts = ContactSearch.filter(it.contacts, query),
+            )
+        }
+    }
+
+    fun clearContactsQuery() {
+        onContactsQueryChange("")
+    }
+
+    fun retryContacts() {
+        if (permissions.hasContacts()) loadContacts()
+    }
+
+    private fun loadContacts() {
+        contactsJob?.cancel()
+        val showLoading = !_state.value.contactsLoaded
+        _state.update { it.copy(contactsLoading = showLoading, contactsError = null) }
+        contactsJob = scope.launch {
+            val result = io { repository.loadContacts() }
+            result.onSuccess { list ->
+                _state.update { st ->
+                    val contacts = ContactSearch.sort(list)
+                    st.copy(
+                        contacts = contacts,
+                        filteredContacts = ContactSearch.filter(contacts, st.contactsQuery),
+                        dialMatches = DialMatcher.match(contacts, st.dialInput),
+                        contactsLoaded = true,
+                        contactsLoading = false,
+                        contactsError = null,
+                    ).rebuildCallLog()
+                }
+            }.onFailure { error ->
+                if (error is SecurityException) {
+                    _state.update {
+                        it.copy(
+                            contactsLoading = false,
+                            contactsPermission = PermissionUiState.DENIED,
+                        )
+                    }
+                } else {
+                    _state.update {
+                        it.copy(
+                            contactsLoading = false,
+                            contactsError = if (it.contacts.isEmpty()) "读取联系人失败，请稍后重试" else it.contactsError,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------- 权限 ----------
+
+    fun requestCallLogPermission() {
+        _events.tryEmit(PhoneEvent.RequestPermission(PhonePermissions.READ_CALL_LOG))
+    }
+
+    fun requestContactsPermission() {
+        _events.tryEmit(PhoneEvent.RequestPermission(PhonePermissions.READ_CONTACTS))
+    }
+
+    /** 通话记录 / 联系人权限弹窗返回后调用。 */
+    fun onReadPermissionResult(permission: String, granted: Boolean) {
+        permissions.markRequested(permission)
+        when (permission) {
+            PhonePermissions.READ_CALL_LOG -> {
+                _state.update {
+                    it.copy(callLogPermission = if (granted) PermissionUiState.GRANTED else PermissionUiState.DENIED)
+                }
+                if (granted) loadCallLogs()
+            }
+            PhonePermissions.READ_CONTACTS -> {
+                _state.update {
+                    it.copy(contactsPermission = if (granted) PermissionUiState.GRANTED else PermissionUiState.DENIED)
+                }
+                if (granted) loadContacts()
+            }
+        }
+    }
+
+    fun openAppSettings() {
+        permissions.openAppSettings()
+    }
+
+    // ---------- 呼叫 ----------
+
+    /**
+     * 发起呼叫：已有 CALL_PHONE 权限时直接拨出；否则先申请权限，
+     * 授权后直接拨出、拒绝后降级为打开系统拨号盘（ACTION_DIAL）。
+     */
+    fun startCall(raw: String) {
+        val target = PhoneNumber.dialTarget(raw)
+        if (target.isEmpty() || !PhoneNumber.canDial(target)) {
+            notify(if (raw.isBlank()) "请输入要拨打的号码" else "号码无效，无法拨打")
+            return
+        }
+        if (permissions.hasCallPhone()) {
+            when (val plan = CallCoordinator.plan(target, hasCallPhone = true)) {
+                is CallPlan.Direct -> _events.tryEmit(PhoneEvent.LaunchDirectCall(plan.number))
+                is CallPlan.Dial -> _events.tryEmit(PhoneEvent.LaunchDial(plan.number))
+                CallPlan.Invalid -> notify("号码无效，无法拨打")
+            }
+        } else {
+            pendingCall = target
+            _events.tryEmit(PhoneEvent.RequestPermission(PhonePermissions.CALL_PHONE))
+        }
+    }
+
+    /** CALL_PHONE 权限弹窗返回后调用。 */
+    fun onCallPermissionResult(granted: Boolean) {
+        permissions.markRequested(PhonePermissions.CALL_PHONE)
+        val target = pendingCall ?: return
+        pendingCall = null
+        when (val plan = CallCoordinator.afterPermission(target, granted)) {
+            is CallPlan.Direct -> _events.tryEmit(PhoneEvent.LaunchDirectCall(plan.number))
+            is CallPlan.Dial -> _events.tryEmit(PhoneEvent.LaunchDial(plan.number))
+            CallPlan.Invalid -> notify("号码无效，无法拨打")
+        }
+    }
+
+    /** ACTION_CALL 启动失败（权限被收回 / 无可用拨号应用）时降级到系统拨号盘。 */
+    fun fallbackToDial(number: String) {
+        val plan = CallCoordinator.afterPermission(number, granted = false)
+        if (plan is CallPlan.Dial) {
+            _events.tryEmit(PhoneEvent.LaunchDial(plan.number))
+        }
+    }
+
+    fun notify(text: String) {
+        _events.tryEmit(PhoneEvent.Message(text))
+    }
+
+    // ---------- 工具 ----------
+
+    private fun PhoneUiState.rebuildCallLog(): PhoneUiState {
+        val directory = CallLogRules.directory(contacts)
+        val filtered = CallLogRules.filter(callLogs, callLogQuery, missedOnly, directory)
+        return copy(callLogSections = CallLogRules.group(filtered, nowMillis()))
+    }
+
+    private fun permissionState(granted: Boolean, permission: String): PermissionUiState = when {
+        granted -> PermissionUiState.GRANTED
+        permissions.wasRequested(permission) -> PermissionUiState.DENIED
+        else -> PermissionUiState.ONBOARDING
+    }
+
+    private suspend fun <T> io(block: () -> T): Result<T> = withContext(ioDispatcher) {
+        try {
+            Result.success(block())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    companion object {
+        fun factory(repository: PhoneRepository, permissions: PermissionGateway): ViewModelProvider.Factory =
+            viewModelFactory {
+                initializer {
+                    PhoneViewModel(repository, permissions)
+                }
+            }
+    }
+}

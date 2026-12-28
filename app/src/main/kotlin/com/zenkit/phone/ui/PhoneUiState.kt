@@ -1,0 +1,58 @@
+package com.zenkit.phone.ui
+
+import com.zenkit.phone.domain.model.CallLogEntry
+import com.zenkit.phone.domain.model.CallLogSection
+import com.zenkit.phone.domain.model.CallType
+import com.zenkit.phone.domain.model.PhoneContact
+
+enum class PermissionUiState {
+    /** 尚未检查权限（启动瞬间）。 */
+    CHECKING,
+
+    /** 首次进入：尚未拉起过系统权限弹窗。 */
+    ONBOARDING,
+
+    /** 已拉起过但未获得权限：展示重新授权与前往系统设置。 */
+    DENIED,
+
+    /** 已获得对应权限。 */
+    GRANTED,
+}
+
+enum class PhoneTab(val label: String) {
+    DIALER("拨号"),
+    RECENTS("通话记录"),
+    CONTACTS("联系人"),
+}
+
+data class PhoneUiState(
+    val tab: PhoneTab = PhoneTab.DIALER,
+    val dialInput: String = "",
+    val dialMatches: List<PhoneContact> = emptyList(),
+    val callLogPermission: PermissionUiState = PermissionUiState.CHECKING,
+    val callLogs: List<CallLogEntry> = emptyList(),
+    val callLogSections: List<CallLogSection> = emptyList(),
+    val callLogLoading: Boolean = false,
+    val callLogLoaded: Boolean = false,
+    val callLogError: String? = null,
+    val callLogQuery: String = "",
+    val missedOnly: Boolean = false,
+    val contactsPermission: PermissionUiState = PermissionUiState.CHECKING,
+    val contacts: List<PhoneContact> = emptyList(),
+    val filteredContacts: List<PhoneContact> = emptyList(),
+    val contactsLoading: Boolean = false,
+    val contactsLoaded: Boolean = false,
+    val contactsError: String? = null,
+    val contactsQuery: String = "",
+) {
+    val filteredCallCount: Int get() = callLogSections.sumOf { it.entries.size }
+    val missedCount: Int get() = callLogs.count { it.type == CallType.MISSED }
+    val callLogFiltersActive: Boolean get() = callLogQuery.isNotBlank() || missedOnly
+}
+
+sealed interface PhoneEvent {
+    data class Message(val text: String) : PhoneEvent
+    data class RequestPermission(val permission: String) : PhoneEvent
+    data class LaunchDirectCall(val number: String) : PhoneEvent
+    data class LaunchDial(val number: String) : PhoneEvent
+}
