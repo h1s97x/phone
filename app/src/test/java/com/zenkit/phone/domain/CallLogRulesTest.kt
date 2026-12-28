@@ -1,0 +1,200 @@
+package com.zenkit.phone.domain
+
+import com.zenkit.phone.domain.calllog.CallLogRules
+import com.zenkit.phone.domain.model.CallLogEntry
+import com.zenkit.phone.domain.model.CallType
+import com.zenkit.phone.domain.model.PhoneContact
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class CallLogRulesTest {
+
+    private val zone: ZoneId = ZoneId.of("Asia/Shanghai")
+    private val now: Long = millis(2026, 12, 28, 10, 0)
+
+    private fun millis(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
+        ZonedDateTime.of(year, month, day, hour, minute, 0, 0, zone).toInstant().toEpochMilli()
+
+    private fun entry(
+        id: Long,
+        number: String,
+        cachedName: String? = null,
+        type: CallType = CallType.INCOMING,
+        dateMillis: Long = now,
+        durationSeconds: Long = 0,
+    ) = CallLogEntry(
+        id = id,
+        number = number,
+        cachedName = cachedName,
+        type = type,
+        dateMillis = dateMillis,
+        durationSeconds = durationSeconds,
+    )
+
+    // ---------- directory ----------
+
+    @Test
+    fun directoryMapsCanonicalNumberToNameAndSkipsBlanks() {
+        val contacts = listOf(
+            PhoneContact(1, "张三", "13800138000"),
+            PhoneContact(2, "李四", "+86 139-1234-5678"),
+            PhoneContact(3, "空号", "   "),
+            PhoneContact(4, "王五", "138 0013 8000"),
+        )
+        val directory = CallLogRules.directory(contacts)
+        assertEquals(2, directory.size)
+        assertEquals("张三", directory["13800138000"])
+        assertEquals("李四", directory["13912345678"])
+    }
+
+    // ---------- filter ----------
+
+    @Test
+    fun filterHandlesNameNumberAndMissedOnly() {
+        val entries = listOf(
+            entry(1, "13800138000", null, CallType.MISSED, millis(2026, 12, 28, 9, 30)),
+            entry(2, "+8613912345678", "李四", CallType.OUTGOING, millis(2026, 12, 27, 23, 0)),
+            entry(3, "010-88886666", null, CallType.MISSED, millis(2026, 12, 26, 12, 0)),
+        )
+        val directory = CallLogRules.directory(listOf(PhoneContact(1, "张三", "13800138000")))
+
+        assertEquals(listOf(1L, 2L, 3L), CallLogRules.filter(entries, "", false, directory).map { it.id })
+        assertEquals(listOf(1L), CallLogRules.filter(entries, "张", false, directory).map { it.id })
+        assertEquals(listOf(2L), CallLogRules.filter(entries, "李四", false, directory).map { it.id })
+        assertEquals(listOf(3L), CallLogRules.filter(entries, "8888", false, directory).map { it.id })
+        assertEquals(listOf(2L), CallLogRules.filter(entries, "13912345678", false, directory).map { it.id })
+        assertEquals(listOf(2L), CallLogRules.filter(entries, "+86139", false, directory).map { it.id })
+        assertEquals(listOf(1L, 3L), CallLogRules.filter(entries, "", true, directory).map { it.id })
+        assertEquals(listOf(3L), CallLogRules.filter(entries, "010", true, directory).map { it.id })
+        assertTrue(CallLogRules.filter(entries, "zzz", false, directory).isEmpty())
+    }
+
+    @Test
+    fun filterMatchesDirectoryNameCaseInsensitively() {
+        val entries = listOf(entry(1, "18600001111", "Alice"))
+        assertEquals(listOf(1L), CallLogRules.filter(entries, "alice", false).map { it.id })
+    }
+
+    // ---------- group ----------
+
+    @Test
+    fun groupSortsByDayDescendingAndWithinDayByTimeDescending() {
+        val entries = listOf(
+            entry(1, "10000", dateMillis = millis(2026, 12, 28, 8, 0)),
+            entry(2, "10001", dateMillis = millis(2025, 12, 31, 8, 0)),
+            entry(3, "10002", dateMillis = millis(2026, 12, 28, 9, 30)),
+            entry(4, "10003", dateMillis = millis(2026, 12, 26, 12, 0)),
+            entry(5, "10004", dateMillis = millis(2026, 12, 27, 23, 0)),
+        )
+        val sections = CallLogRules.group(entries, now, zone)
+        assertEquals(
+            listOf("今天", "昨天", "12月26日 周六", "2025年12月31日 周三"),
+            sections.map { it.title },
+        )
+        assertEquals(listOf(2, 1, 1, 1), sections.map { it.entries.size })
+        assertEquals(listOf(3L, 1L), sections.first().entries.map { it.id })
+    }
+
+    @Test
+    fun groupEmptyReturnsEmpty() {
+        assertTrue(CallLogRules.group(emptyList(), now, zone).isEmpty())
+    }
+
+    @Test
+    fun groupTreatsYesterdayAcrossNewYearAsYesterday() {
+        val newYearNow = millis(2026, 1, 1, 0, 30)
+        val sections = CallLogRules.group(
+            listOf(
+                entry(1, "10000", dateMillis = millis(2025, 12, 31, 23, 50)),
+                entry(2, "10001", dateMillis = millis(2025, 12, 30, 23, 50)),
+            ),
+            newYearNow,
+            zone,
+        )
+        assertEquals(listOf("昨天", "2025年12月30日 周二"), sections.map { it.title })
+    }
+
+    @Test
+    fun sectionTitleFormatsTodayYesterdaySameYearAndOtherYear() {
+        val today = LocalDate.of(2026, 12, 28)
+        assertEquals("今天", CallLogRules.sectionTitle(today, today))
+        assertEquals("昨天", CallLogRules.sectionTitle(today.minusDays(1), today))
+        assertEquals("12月26日 周六", CallLogRules.sectionTitle(LocalDate.of(2026, 12, 26), today))
+        assertEquals("1月1日 周四", CallLogRules.sectionTitle(LocalDate.of(2026, 1, 1), today))
+        assertEquals("2025年12月31日 周三", CallLogRules.sectionTitle(LocalDate.of(2025, 12, 31), today))
+    }
+
+    @Test
+    fun weekdayLabelCoversMondayToSunday() {
+        // 2026-12-28 是周一。
+        val monday = LocalDate.of(2026, 12, 28)
+        assertEquals(
+            listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日"),
+            (0L..6L).map { CallLogRules.weekdayLabel(monday.plusDays(it)) },
+        )
+    }
+
+    // ---------- 文本格式化 ----------
+
+    @Test
+    fun timeTextUsesZeroPaddedHourAndMinute() {
+        assertEquals("09:05", CallLogRules.timeText(millis(2026, 12, 28, 9, 5), zone))
+        assertEquals("00:00", CallLogRules.timeText(millis(2026, 12, 28, 0, 0), zone))
+        assertEquals("23:59", CallLogRules.timeText(millis(2026, 12, 28, 23, 59), zone))
+    }
+
+    @Test
+    fun durationTextFormatsSecondsMinutesAndHours() {
+        assertEquals("0秒", CallLogRules.durationText(0))
+        assertEquals("0秒", CallLogRules.durationText(-5))
+        assertEquals("45秒", CallLogRules.durationText(45))
+        assertEquals("1分钟", CallLogRules.durationText(60))
+        assertEquals("1分15秒", CallLogRules.durationText(75))
+        assertEquals("1小时", CallLogRules.durationText(3600))
+        assertEquals("1小时1分钟", CallLogRules.durationText(3660))
+        assertEquals("2小时", CallLogRules.durationText(7200))
+    }
+
+    @Test
+    fun typeLabelsAndDetailText() {
+        assertEquals("呼入", CallLogRules.typeLabel(CallType.INCOMING))
+        assertEquals("呼出", CallLogRules.typeLabel(CallType.OUTGOING))
+        assertEquals("未接", CallLogRules.typeLabel(CallType.MISSED))
+        assertEquals("已拒接", CallLogRules.typeLabel(CallType.REJECTED))
+        assertEquals("已拦截", CallLogRules.typeLabel(CallType.BLOCKED))
+        assertEquals("语音信箱", CallLogRules.typeLabel(CallType.VOICEMAIL))
+        assertEquals("通话", CallLogRules.typeLabel(CallType.UNKNOWN))
+
+        assertEquals("未接来电", CallLogRules.detailText(entry(1, "10000", type = CallType.MISSED, durationSeconds = 30)))
+        assertEquals("已拒接", CallLogRules.detailText(entry(2, "10000", type = CallType.REJECTED)))
+        assertEquals("已拦截", CallLogRules.detailText(entry(3, "10000", type = CallType.BLOCKED)))
+        assertEquals("语音信箱", CallLogRules.detailText(entry(4, "10000", type = CallType.VOICEMAIL)))
+        assertEquals("通话 1分20秒", CallLogRules.detailText(entry(5, "10000", type = CallType.INCOMING, durationSeconds = 80)))
+        assertEquals("未接通", CallLogRules.detailText(entry(6, "10000", type = CallType.OUTGOING, durationSeconds = 0)))
+        assertEquals("通话 5秒", CallLogRules.detailText(entry(7, "10000", type = CallType.UNKNOWN, durationSeconds = 5)))
+    }
+
+    @Test
+    fun displayTitlePrefersCachedNameThenDirectoryThenFormattedNumber() {
+        val directory = mapOf("13800138000" to "张三")
+        assertEquals(
+            "李四",
+            CallLogRules.displayTitle(entry(1, "13900000000", cachedName = " 李四 "), directory),
+        )
+        assertEquals(
+            "张三",
+            CallLogRules.displayTitle(entry(2, "+86 138 0013 8000", cachedName = "   "), directory),
+        )
+        assertEquals(
+            "138 0013 8000",
+            CallLogRules.displayTitle(entry(3, "13800138000", cachedName = null), emptyMap()),
+        )
+        assertEquals("未知号码", CallLogRules.displayTitle(entry(4, "-1"), directory))
+        assertEquals("未知号码", CallLogRules.displayTitle(entry(5, "   "), directory))
+        assertEquals("10086", CallLogRules.displayTitle(entry(6, "10086"), directory))
+    }
+}
