@@ -1,0 +1,72 @@
+package com.zenkit.phone.data
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class ContactAssemblerTest {
+
+    @Test
+    fun assembleGroupsRowsByContactAndPrefersPrimaryNumber() {
+        val rows = listOf(
+            RawPhoneRow(1, "张三", "13800138000", isPrimary = false),
+            RawPhoneRow(1, "张三", "010-12345678", isPrimary = true),
+            RawPhoneRow(1, "张三", "13900000000", isPrimary = false),
+            RawPhoneRow(2, "李四", "13912345678", isPrimary = false),
+        )
+        val contacts = ContactAssembler.assemble(rows)
+        assertEquals(listOf(1L, 2L), contacts.map { it.id })
+        assertEquals("张三", contacts[0].name)
+        assertEquals("010-12345678", contacts[0].number)
+        assertEquals("13912345678", contacts[1].number)
+    }
+
+    @Test
+    fun assembleKeepsFirstNumberWhenNoRowIsPrimary() {
+        val rows = listOf(
+            RawPhoneRow(1, "张三", "13800138000", isPrimary = false),
+            RawPhoneRow(1, "张三", "13900000000", isPrimary = false),
+        )
+        assertEquals("13800138000", ContactAssembler.assemble(rows).single().number)
+    }
+
+    @Test
+    fun assembleSkipsBlankAndNonDigitNumbers() {
+        val rows = listOf(
+            RawPhoneRow(1, "张三", null, isPrimary = false),
+            RawPhoneRow(1, "张三", "   ", isPrimary = false),
+            RawPhoneRow(1, "张三", "abc", isPrimary = false),
+            RawPhoneRow(2, "李四", "13912345678", isPrimary = false),
+            RawPhoneRow(3, null, "   ", isPrimary = false),
+        )
+        val contacts = ContactAssembler.assemble(rows)
+        assertEquals(listOf(2L), contacts.map { it.id })
+        assertEquals("李四", contacts.single().name)
+    }
+
+    @Test
+    fun assembleFillsBlankNameFromLaterRowOrFallsBackToFormattedNumber() {
+        val rows = listOf(
+            RawPhoneRow(1, "   ", "13800138000", isPrimary = false),
+            RawPhoneRow(1, " 张三 ", "13900000000", isPrimary = false),
+            RawPhoneRow(2, null, "13912345678", isPrimary = false),
+        )
+        val contacts = ContactAssembler.assemble(rows)
+        assertEquals("张三", contacts[0].name)
+        assertEquals("13800138000", contacts[0].number)
+        assertEquals("139 1234 5678", contacts[1].name)
+    }
+
+    @Test
+    fun assembleFallsBackToFormattedNumberWhenNameMissing() {
+        val rows = listOf(RawPhoneRow(5, "", "+86 138 0013 8000", isPrimary = true))
+        val contact = ContactAssembler.assemble(rows).single()
+        assertEquals("+86 138 0013 8000", contact.name)
+        assertEquals("+86 138 0013 8000", contact.number)
+    }
+
+    @Test
+    fun assembleEmptyReturnsEmpty() {
+        assertTrue(ContactAssembler.assemble(emptyList()).isEmpty())
+    }
+}
