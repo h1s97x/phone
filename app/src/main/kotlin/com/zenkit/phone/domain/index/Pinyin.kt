@@ -44,6 +44,39 @@ object Pinyin {
         }
     }
 
+    /** 单字全拼（无声调）；非 GB2312 一级汉字或无法判定时返回 null。 */
+    fun syllableOf(ch: Char): String? {
+        if (!isCjk(ch)) return null
+        val code = gbkCode(ch)
+        val codes = PinyinSyllables.CODES
+        if (code < codes[0] || code > GB2312_LEVEL1_END) return null
+        var low = 0
+        var high = codes.size - 1
+        var found = -1
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            if (codes[mid] <= code) {
+                found = mid
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        return if (found < 0) null else PinyinSyllables.SYLLABLES[found]
+    }
+
+    /** 全拼序列（小写，如「张三」→ `zhangsan`）；无法判定的汉字跳过。 */
+    fun fullPinyin(text: String): String = buildString {
+        for (ch in text) {
+            if (ch.isWhitespace()) continue
+            if (isCjk(ch)) {
+                syllableOf(ch)?.let { append(it) }
+            } else if (ch in 'A'..'Z' || ch in 'a'..'z') {
+                append(ch.lowercaseChar())
+            }
+        }
+    }
+
     private fun gbkCode(ch: Char): Int = try {
         val bytes = ch.toString().toByteArray(charset("GBK"))
         if (bytes.size == 2) {

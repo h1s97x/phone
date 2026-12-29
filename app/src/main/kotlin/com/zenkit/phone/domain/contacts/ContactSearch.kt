@@ -11,12 +11,15 @@ object ContactSearch {
         val q = query.trim()
         if (q.isEmpty()) return sort(contacts)
         val upper = q.uppercase()
+        val lower = q.lowercase()
+        val hasLetters = q.any { it in 'A'..'Z' || it in 'a'..'z' }
         val qDigits = q.filter { it.isDigit() }
         val qKey = if (qDigits.isEmpty()) "" else PhoneNumber.canonicalKey(qDigits)
         return sort(
             contacts.filter { contact ->
                 contact.name.contains(q, ignoreCase = true) ||
                     Pinyin.initials(contact.name).startsWith(upper) ||
+                    (hasLetters && Pinyin.fullPinyin(contact.name).startsWith(lower)) ||
                     (qKey.isNotEmpty() && contact.allNumbers().any { PhoneNumber.canonicalKey(it).contains(qKey) })
             },
         )

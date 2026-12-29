@@ -42,6 +42,17 @@ class ContactSearchTest {
     }
 
     @Test
+    fun searchByFullPinyinPrefix() {
+        assertEquals(listOf("张三"), ContactSearch.filter(contacts, "zhangsan").map { it.name })
+        assertEquals(listOf("张三"), ContactSearch.filter(contacts, "zhang").map { it.name })
+        assertEquals(listOf("张三"), ContactSearch.filter(contacts, "ZhangSan").map { it.name })
+        assertEquals(listOf("李四"), ContactSearch.filter(contacts, "lisi").map { it.name })
+        assertEquals(listOf("王五"), ContactSearch.filter(contacts, "wangw").map { it.name })
+        // 全拼只做前缀匹配，中间片段不命中。
+        assertEquals(emptyList(), ContactSearch.filter(contacts, "angsan").map { it.name })
+    }
+
+    @Test
     fun searchByNumberFragment() {
         assertEquals(listOf("张三"), ContactSearch.filter(contacts, "138").map { it.name })
         assertEquals(listOf("张三"), ContactSearch.filter(contacts, "0013").map { it.name })

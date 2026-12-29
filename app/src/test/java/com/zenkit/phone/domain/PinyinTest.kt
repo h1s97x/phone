@@ -50,4 +50,29 @@ class PinyinTest {
     fun initialsSkipsUnmappableRareCharacters() {
         assertEquals("Z", Pinyin.initials("张鑫"))
     }
+
+    @Test
+    fun syllableOfLevelOneCharacters() {
+        assertEquals("zhang", Pinyin.syllableOf('张'))
+        assertEquals("san", Pinyin.syllableOf('三'))
+        assertEquals("li", Pinyin.syllableOf('李'))
+        assertEquals("si", Pinyin.syllableOf('四'))
+        assertEquals("wang", Pinyin.syllableOf('王'))
+        assertEquals("wu", Pinyin.syllableOf('五'))
+        assertEquals("a", Pinyin.syllableOf('啊'))
+        assertEquals("za", Pinyin.syllableOf('匝'))
+        assertEquals(null, Pinyin.syllableOf('鑫'))
+        assertEquals(null, Pinyin.syllableOf('1'))
+    }
+
+    @Test
+    fun fullPinyinExtractsLowercaseSyllablesAndLetters() {
+        assertEquals("zhangsan", Pinyin.fullPinyin("张三"))
+        assertEquals("lisi", Pinyin.fullPinyin("李四"))
+        assertEquals("zhangsan", Pinyin.fullPinyin("张 三 138"))
+        assertEquals("alice", Pinyin.fullPinyin("Alice"))
+        assertEquals("zhang", Pinyin.fullPinyin("张鑫"))
+        assertEquals("", Pinyin.fullPinyin("13800138000"))
+        assertEquals("", Pinyin.fullPinyin("   "))
+    }
 }
