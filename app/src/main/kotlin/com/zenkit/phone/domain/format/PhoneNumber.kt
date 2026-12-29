@@ -16,12 +16,14 @@ object PhoneNumber {
 
     fun digits(raw: String): String = raw.filter { it.isDigit() }
 
-    /** 用于去重、搜索、归属匹配的键：去掉中国区号 0086 / 86。 */
+    /** 用于去重、搜索、归属匹配的键：去掉中国区号 0086 / 86；带 `+` 的部分输入也去掉 86，便于边输入边匹配。 */
     fun canonicalKey(raw: String): String {
-        var d = digits(raw)
+        val trimmed = raw.trim()
+        var d = digits(trimmed)
+        val plus = trimmed.startsWith("+")
         if (d.startsWith("0086") && d.length > 11) {
             d = d.drop(4)
-        } else if (d.startsWith("86") && d.length in 12..13) {
+        } else if (d.startsWith("86") && ((plus && d.length > 2) || d.length in 12..13)) {
             d = d.drop(2)
         }
         return d

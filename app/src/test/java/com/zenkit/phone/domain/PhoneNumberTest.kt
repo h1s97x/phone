@@ -44,6 +44,16 @@ class PhoneNumberTest {
     }
 
     @Test
+    fun canonicalKeyStripsPartialChinaPrefixOnlyWithLeadingPlus() {
+        assertEquals("138", PhoneNumber.canonicalKey("+86 138"))
+        assertEquals("1", PhoneNumber.canonicalKey("+86 1"))
+        assertEquals("138", PhoneNumber.canonicalKey("+8613800138000"))
+        assertEquals("86", PhoneNumber.canonicalKey("+86"))
+        assertEquals("86", PhoneNumber.canonicalKey("86"))
+        assertEquals("861", PhoneNumber.canonicalKey("861"))
+    }
+
+    @Test
     fun formatMobileLandlineAndInternational() {
         assertEquals("138 0013 8000", PhoneNumber.format("13800138000"))
         assertEquals("138 0013 8000", PhoneNumber.format("138-0013-8000"))

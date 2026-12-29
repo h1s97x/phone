@@ -57,8 +57,10 @@ class ContactSearchTest {
         assertEquals(listOf("张三"), ContactSearch.filter(contacts, "138").map { it.name })
         assertEquals(listOf("张三"), ContactSearch.filter(contacts, "0013").map { it.name })
         assertEquals(listOf("李四", "王五"), ContactSearch.filter(contacts, "1234").map { it.name })
-        // 输入带 +86 前缀也能命中本地号码。
+        // 输入带 +86 前缀（含未输完）也能命中本地号码。
         assertEquals(listOf("张三"), ContactSearch.filter(contacts, "+86 138 0013 8000").map { it.name })
+        assertEquals(listOf("张三"), ContactSearch.filter(contacts, "+86 138").map { it.name })
+        assertEquals(listOf("李四"), ContactSearch.filter(contacts, "+86 139").map { it.name })
     }
 
     @Test

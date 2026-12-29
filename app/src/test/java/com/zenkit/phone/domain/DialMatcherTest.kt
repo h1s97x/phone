@@ -43,6 +43,10 @@ class DialMatcherTest {
         assertEquals(listOf("张三"), result.map { it.name })
         val stored = listOf(PhoneContact(6, "赵六", "+86 13812345678"))
         assertEquals(listOf("赵六"), DialMatcher.match(stored, "13812").map { it.name })
+        // 拨号盘输入到一半的 +86 前缀也应命中本地号码。
+        assertEquals(listOf("张三"), DialMatcher.match(contacts, "+86 138").map { it.name })
+        assertEquals(listOf("张三"), DialMatcher.match(contacts, "+86138").map { it.name })
+        assertEquals(listOf("李四"), DialMatcher.match(contacts, "+86 139123").map { it.name })
     }
 
     @Test

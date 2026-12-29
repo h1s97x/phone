@@ -14,7 +14,7 @@ object ContactSearch {
         val lower = q.lowercase()
         val hasLetters = q.any { it in 'A'..'Z' || it in 'a'..'z' }
         val qDigits = q.filter { it.isDigit() }
-        val qKey = if (qDigits.isEmpty()) "" else PhoneNumber.canonicalKey(qDigits)
+        val qKey = if (qDigits.isEmpty()) "" else PhoneNumber.canonicalKey(q)
         return sort(
             contacts.filter { contact ->
                 contact.name.contains(q, ignoreCase = true) ||

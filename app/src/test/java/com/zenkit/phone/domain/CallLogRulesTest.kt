@@ -85,6 +85,16 @@ class CallLogRulesTest {
         assertEquals(listOf(1L), CallLogRules.filter(entries, "alice", false).map { it.id })
     }
 
+    @Test
+    fun filterMatchesPartialChinaPrefixWithLeadingPlus() {
+        val entries = listOf(
+            entry(1, "13800138000"),
+            entry(2, "13912345678"),
+        )
+        assertEquals(listOf(1L), CallLogRules.filter(entries, "+86 138", false).map { it.id })
+        assertEquals(listOf(2L), CallLogRules.filter(entries, "+86 1391234", false).map { it.id })
+    }
+
     // ---------- merge ----------
 
     @Test

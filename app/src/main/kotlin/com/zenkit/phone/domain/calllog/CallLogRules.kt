@@ -55,7 +55,7 @@ object CallLogRules {
     ): List<CallLogEntry> {
         val q = query.trim()
         val qDigits = q.filter { it.isDigit() }
-        val qKey = if (qDigits.isEmpty()) "" else PhoneNumber.canonicalKey(qDigits)
+        val qKey = if (qDigits.isEmpty()) "" else PhoneNumber.canonicalKey(q)
         return entries.filter { entry ->
             if (missedOnly && entry.type != CallType.MISSED) return@filter false
             if (q.isEmpty()) return@filter true

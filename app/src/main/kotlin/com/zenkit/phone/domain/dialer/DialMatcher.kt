@@ -38,7 +38,7 @@ object DialMatcher {
         val pureDigits = trimmed.all { it in '0'..'9' }
         val t9Eligible = pureDigits && digits.all { it in T9.keys }
 
-        val inputKey = PhoneNumber.canonicalKey(digits)
+        val inputKey = PhoneNumber.canonicalKey(trimmed)
         if (inputKey.isEmpty()) return emptyList()
 
         // 排序优先级：号码前缀 → T9 前缀 → 号码包含 → T9 子串。
