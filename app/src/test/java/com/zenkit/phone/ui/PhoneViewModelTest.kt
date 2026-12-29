@@ -8,12 +8,12 @@ import com.zenkit.phone.domain.model.CallLogEntry
 import com.zenkit.phone.domain.model.CallType
 import com.zenkit.phone.domain.model.PhoneContact
 import com.zenkit.phone.permissions.PhonePermissions
-import java.time.ZoneId
-import java.time.ZonedDateTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test

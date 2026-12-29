@@ -702,15 +702,13 @@ private fun CallLogDetailDialog(
     }
 }
 
-private fun typeIconColors(type: CallType, palette: PhonePalette): Pair<Color, Color> {
-    return when (type) {
-        CallType.INCOMING -> palette.accentSoft to palette.onAccentSoft
-        CallType.OUTGOING -> palette.surfaceAlt to palette.muted
-        CallType.MISSED, CallType.REJECTED -> palette.dangerSoft to palette.danger
-        CallType.BLOCKED, CallType.UNKNOWN -> palette.surfaceAlt to palette.muted
-        CallType.ANSWERED_EXTERNALLY -> palette.accentSoft to palette.onAccentSoft
-        CallType.VOICEMAIL -> palette.accentSoft to palette.onAccentSoft
-    }
+private fun typeIconColors(type: CallType, palette: PhonePalette): Pair<Color, Color> = when (type) {
+    CallType.INCOMING -> palette.accentSoft to palette.onAccentSoft
+    CallType.OUTGOING -> palette.surfaceAlt to palette.muted
+    CallType.MISSED, CallType.REJECTED -> palette.dangerSoft to palette.danger
+    CallType.BLOCKED, CallType.UNKNOWN -> palette.surfaceAlt to palette.muted
+    CallType.ANSWERED_EXTERNALLY -> palette.accentSoft to palette.onAccentSoft
+    CallType.VOICEMAIL -> palette.accentSoft to palette.onAccentSoft
 }
 
 private fun typeIcon(type: CallType): PhoneIconKind = when (type) {
