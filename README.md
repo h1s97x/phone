@@ -19,9 +19,16 @@ Android 原生拨号应用（当前版本 `0.0.2`），简体中文界面，贴�
 
 ## 安装与构建
 
-需要 JDK 17 与 Android SDK 36。依赖本地共享库 zenkit-common，构建前需先将其发布到本地 Maven 仓库或按项目配置传入其路径。
+需要 JDK 17 与 Android SDK 36。项目通过 JitPack 依赖共享库 `com.github.h1s97x:common:v0.1.0`（仓库 `https://jitpack.io`），首次解析需要联网。若本地有 zenkit-common 源码，可加 `-PzenkitCommonPath=<zenkit-common 路径>` 改用本地源码构建（离线可用）。
 
 ```bash
+# 构建 debug APK
+./gradlew :app:assembleDebug
+
+# 运行单元测试
+./gradlew :app:testDebugUnitTest
+
+# 本地源码覆盖
 ./gradlew :app:assembleDebug -PzenkitCommonPath=<zenkit-common 路径>
 ```
 
