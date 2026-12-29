@@ -1,7 +1,15 @@
 package com.zenkit.phone.ui.screen
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,8 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,16 +50,24 @@ import com.zenkit.phone.ui.PhoneViewModel
 import com.zenkit.phone.ui.components.AppIcon
 import com.zenkit.phone.ui.components.FilterPill
 import com.zenkit.phone.ui.components.ListCenteredState
+import com.zenkit.phone.ui.components.ListLoadingSkeleton
 import com.zenkit.phone.ui.components.ListSectionHeader
 import com.zenkit.phone.ui.components.PhoneIconKind
 import com.zenkit.phone.ui.components.PhoneSearchField
 import com.zenkit.phone.ui.components.PillButton
+import com.zenkit.phone.ui.components.Reveal
 import com.zenkit.phone.ui.components.RowCallButton
 import com.zenkit.phone.ui.components.ScreenHeader
 import com.zenkit.phone.ui.components.StateBadge
+import com.zenkit.phone.ui.components.pressScale
+import com.zenkit.phone.ui.components.rememberPhoneHaptics
 import com.zenkit.phone.ui.theme.LocalPhonePalette
 import com.zenkit.phone.ui.theme.PhonePalette
+import com.zenkit.phone.ui.theme.PhoneShapes
 
+private enum class CallLogContentState { LOADING, ERROR, EMPTY, NO_RESULT, LIST }
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CallLogScreen(
     state: PhoneUiState,
@@ -62,6 +77,15 @@ fun CallLogScreen(
     val palette = LocalPhonePalette.current
     val granted = state.callLogPermission == PermissionUiState.GRANTED
     val directory = remember(state.contacts) { CallLogRules.directory(state.contacts) }
+    val animatedIds = remember { hashSetOf<Long>() }
+
+    val contentState = when {
+        state.callLogLoading && state.callLogs.isEmpty() -> CallLogContentState.LOADING
+        state.callLogError != null && state.callLogs.isEmpty() -> CallLogContentState.ERROR
+        state.callLogs.isEmpty() -> CallLogContentState.EMPTY
+        state.callLogSections.isEmpty() -> CallLogContentState.NO_RESULT
+        else -> CallLogContentState.LIST
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         Column(
@@ -114,7 +138,7 @@ fun CallLogScreen(
                 .padding(top = 8.dp),
         ) {
             when (state.callLogPermission) {
-                PermissionUiState.CHECKING -> PermissionCheckingView()
+                PermissionUiState.CHECKING -> PermissionCheckingView(icon = PhoneIconKind.Recents)
                 PermissionUiState.ONBOARDING, PermissionUiState.DENIED -> PermissionGuideView(
                     icon = PhoneIconKind.Recents,
                     mode = state.callLogPermission,
@@ -132,97 +156,105 @@ fun CallLogScreen(
                     onAllow = viewModel::requestCallLogPermission,
                     onOpenSettings = viewModel::openAppSettings,
                 )
-                PermissionUiState.GRANTED -> when {
-                    state.callLogLoading && state.callLogs.isEmpty() -> {
-                        ListCenteredState {
-                            CircularProgressIndicator(color = palette.accent, strokeWidth = 3.dp)
-                            Spacer(Modifier.height(14.dp))
-                            Text("正在读取通话记录…", style = MaterialTheme.typography.bodyMedium, color = palette.muted)
-                        }
-                    }
 
-                    state.callLogError != null && state.callLogs.isEmpty() -> {
-                        ListCenteredState {
-                            StateBadge(PhoneIconKind.Recents)
-                            Spacer(Modifier.height(14.dp))
-                            Text("读取通话记录失败", style = MaterialTheme.typography.titleMedium, color = palette.text)
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                state.callLogError,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.muted,
-                                textAlign = TextAlign.Center,
-                            )
-                            Spacer(Modifier.height(18.dp))
-                            PillButton(label = "重试", primary = true, onClick = viewModel::retryCallLogs)
-                        }
-                    }
+                PermissionUiState.GRANTED -> AnimatedContent(
+                    targetState = contentState,
+                    transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(140)) },
+                    modifier = Modifier.fillMaxSize(),
+                    label = "calllog-content",
+                ) { target ->
+                    Box(Modifier.fillMaxSize()) {
+                        when (target) {
+                            CallLogContentState.LOADING -> ListLoadingSkeleton(rows = 7, avatarSize = 38)
 
-                    state.callLogs.isEmpty() -> {
-                        ListCenteredState {
-                            StateBadge(PhoneIconKind.Recents)
-                            Spacer(Modifier.height(14.dp))
-                            Text("还没有通话记录", style = MaterialTheme.typography.titleMedium, color = palette.text)
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                "拨打或接听电话后，记录会按时间显示在这里。",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.muted,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    }
+                            CallLogContentState.ERROR -> ListCenteredState {
+                                StateBadge(PhoneIconKind.Recents)
+                                Spacer(Modifier.height(16.dp))
+                                Text("读取通话记录失败", style = MaterialTheme.typography.titleMedium, color = palette.text)
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    state.callLogError.orEmpty(),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.muted,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Spacer(Modifier.height(20.dp))
+                                PillButton(
+                                    label = "重试",
+                                    primary = true,
+                                    icon = PhoneIconKind.Check,
+                                    onClick = viewModel::retryCallLogs,
+                                )
+                            }
 
-                    state.callLogSections.isEmpty() -> {
-                        ListCenteredState {
-                            StateBadge(PhoneIconKind.Search)
-                            Spacer(Modifier.height(14.dp))
-                            Text("没有匹配的通话记录", style = MaterialTheme.typography.titleMedium, color = palette.text)
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                "没有符合当前筛选条件的记录，试试其他号码或姓名关键词。",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.muted,
-                                textAlign = TextAlign.Center,
-                            )
-                            Spacer(Modifier.height(18.dp))
-                            PillButton(label = "清除筛选", primary = false, onClick = viewModel::clearCallLogFilters)
-                        }
-                    }
+                            CallLogContentState.EMPTY -> ListCenteredState {
+                                StateBadge(PhoneIconKind.Recents)
+                                Spacer(Modifier.height(16.dp))
+                                Text("还没有通话记录", style = MaterialTheme.typography.titleMedium, color = palette.text)
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    "拨打或接听电话后，记录会按时间显示在这里。",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.muted,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
 
-                    else -> {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(bottom = 110.dp),
-                        ) {
-                            state.callLogSections.forEach { section ->
-                                item(key = "calllog-header-${section.title}") {
-                                    ListSectionHeader(
-                                        title = section.title,
-                                        count = section.entries.size,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(palette.background),
-                                    )
-                                }
-                                itemsIndexed(
-                                    items = section.entries,
-                                    key = { _, entry -> "calllog-${entry.id}" },
-                                ) { index, entry ->
-                                    val first = index == 0
-                                    val last = index == section.entries.size - 1
-                                    val shape = RoundedCornerShape(
-                                        topStart = if (first) 18.dp else 5.dp,
-                                        topEnd = if (first) 18.dp else 5.dp,
-                                        bottomStart = if (last) 18.dp else 5.dp,
-                                        bottomEnd = if (last) 18.dp else 5.dp,
-                                    )
-                                    CallLogRow(
-                                        entry = entry,
-                                        directory = directory,
-                                        shape = shape,
-                                        onCall = { viewModel.startCall(entry.number) },
-                                    )
+                            CallLogContentState.NO_RESULT -> ListCenteredState {
+                                StateBadge(PhoneIconKind.Search)
+                                Spacer(Modifier.height(16.dp))
+                                Text("没有匹配的通话记录", style = MaterialTheme.typography.titleMedium, color = palette.text)
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    "没有符合当前筛选条件的记录，试试其他号码或姓名关键词。",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.muted,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Spacer(Modifier.height(20.dp))
+                                PillButton(
+                                    label = "清除筛选",
+                                    primary = false,
+                                    icon = PhoneIconKind.Close,
+                                    onClick = viewModel::clearCallLogFilters,
+                                )
+                            }
+
+                            CallLogContentState.LIST -> LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(bottom = 110.dp),
+                            ) {
+                                state.callLogSections.forEach { section ->
+                                    stickyHeader(key = "calllog-header-${section.title}") {
+                                        ListSectionHeader(
+                                            title = section.title,
+                                            count = section.entries.size,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(palette.background),
+                                        )
+                                    }
+                                    itemsIndexed(
+                                        items = section.entries,
+                                        key = { _, entry -> "calllog-${entry.id}" },
+                                    ) { index, entry ->
+                                        val first = index == 0
+                                        val last = index == section.entries.size - 1
+                                        val animateIn = remember(entry.id) { animatedIds.add(entry.id) }
+                                        Reveal(
+                                            shown = true,
+                                            delayMs = minOf(index, 8) * 24,
+                                            fromHidden = animateIn,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            CallLogRow(
+                                                entry = entry,
+                                                directory = directory,
+                                                shape = PhoneShapes.groupedRow(first, last),
+                                                onCall = { viewModel.startCall(entry.number) },
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -241,10 +273,12 @@ private fun CallLogRow(
     onCall: () -> Unit,
 ) {
     val palette = LocalPhonePalette.current
+    val haptics = rememberPhoneHaptics()
+    val interaction = remember { MutableInteractionSource() }
     val dialable = PhoneNumber.canDial(entry.number)
     val missed = entry.type == CallType.MISSED
     val title = CallLogRules.displayTitle(entry, directory)
-    val subtitle = buildSubtitle(entry)
+    val subtitle = CallLogRules.subtitle(entry)
     val (iconBg, iconTint) = typeIconColors(entry.type, palette)
 
     Row(
@@ -252,9 +286,18 @@ private fun CallLogRow(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 2.dp)
             .height(64.dp)
+            .pressScale(interaction, pressedScale = 0.978f, enabled = dialable)
             .clip(shape)
             .background(palette.surface)
-            .clickable(enabled = dialable, onClick = onCall)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                enabled = dialable,
+                role = Role.Button,
+            ) {
+                haptics.tick()
+                onCall()
+            }
             .padding(start = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -317,12 +360,4 @@ private fun typeIcon(type: CallType): PhoneIconKind = when (type) {
     CallType.BLOCKED -> PhoneIconKind.Blocked
     CallType.VOICEMAIL -> PhoneIconKind.Voicemail
     CallType.UNKNOWN -> PhoneIconKind.Call
-}
-
-private fun buildSubtitle(entry: CallLogEntry): String {
-    val detail = when (entry.type) {
-        CallType.INCOMING, CallType.OUTGOING -> "${CallLogRules.typeLabel(entry.type)} · ${CallLogRules.detailText(entry)}"
-        else -> CallLogRules.detailText(entry)
-    }
-    return "$detail · ${CallLogRules.timeText(entry.dateMillis)}"
 }
