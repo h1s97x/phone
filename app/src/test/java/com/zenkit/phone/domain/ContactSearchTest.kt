@@ -58,7 +58,7 @@ class ContactSearchTest {
         )
         assertEquals(listOf("张三"), ContactSearch.filter(multi, "8888").map { it.name })
         assertEquals(listOf("张三"), ContactSearch.filter(multi, "138").map { it.name })
-        assertEquals(emptyList(), ContactSearch.filter(multi, "6666").map { it.name })
+        assertEquals(emptyList(), ContactSearch.filter(multi, "9999").map { it.name })
     }
 
     @Test

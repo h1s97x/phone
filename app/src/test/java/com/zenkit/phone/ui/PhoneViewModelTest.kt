@@ -520,7 +520,7 @@ class PhoneViewModelTest {
     }
 
     @Test
-    fun consecutiveSameNumberEntriesAreMergedInSections() {
+    fun nonAdjacentSameDayEntriesAreMergedInSections() {
         permissions.callLog = true
         repo.callLogs = listOf(
             entry(1, "13800138000", type = CallType.MISSED, dateMillis = millis(2026, 12, 28, 9, 30)),
@@ -534,13 +534,13 @@ class PhoneViewModelTest {
         assertEquals(4, state.callLogs.size)
         assertEquals(3, state.missedCount)
         val rows = state.callLogSections.single().entries
-        assertEquals(listOf(1L, 3L, 4L), rows.map { it.id })
-        assertEquals(2, rows.first().repeatCount)
-        assertEquals(3, state.filteredCallCount)
+        assertEquals(listOf(1L, 3L), rows.map { it.id })
+        assertEquals(3, rows.first().repeatCount)
+        assertEquals(2, state.filteredCallCount)
 
         viewModel.onMissedOnlyChange(true)
         state = viewModel.state.value
-        assertEquals(listOf(1L, 4L), state.callLogSections.single().entries.map { it.id })
+        assertEquals(listOf(1L), state.callLogSections.single().entries.map { it.id })
         assertEquals(3, state.missedCount)
     }
 
