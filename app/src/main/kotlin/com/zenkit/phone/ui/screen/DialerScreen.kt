@@ -1,9 +1,20 @@
 package com.zenkit.phone.ui.screen
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,15 +30,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,8 +57,13 @@ import com.zenkit.phone.ui.PhoneViewModel
 import com.zenkit.phone.ui.components.AppIcon
 import com.zenkit.phone.ui.components.ContactAvatar
 import com.zenkit.phone.ui.components.PhoneIconKind
+import com.zenkit.phone.ui.components.PhoneMotion
+import com.zenkit.phone.ui.components.Reveal
 import com.zenkit.phone.ui.components.RowCallButton
+import com.zenkit.phone.ui.components.pressScale
+import com.zenkit.phone.ui.components.rememberPhoneHaptics
 import com.zenkit.phone.ui.theme.LocalPhonePalette
+import com.zenkit.phone.ui.theme.PhoneShapes
 
 @Composable
 fun DialerScreen(
@@ -54,7 +72,9 @@ fun DialerScreen(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPhonePalette.current
+    val haptics = rememberPhoneHaptics()
     val canDial = DialerInput.canDial(state.dialInput)
+    val animatedIds = remember { hashSetOf<Long>() }
 
     Column(modifier = modifier.fillMaxSize()) {
         Column(
@@ -77,18 +97,24 @@ fun DialerScreen(
                     ) { index, contact ->
                         val first = index == 0
                         val last = index == state.dialMatches.size - 1
-                        val shape = RoundedCornerShape(
-                            topStart = if (first) 18.dp else 5.dp,
-                            topEnd = if (first) 18.dp else 5.dp,
-                            bottomStart = if (last) 18.dp else 5.dp,
-                            bottomEnd = if (last) 18.dp else 5.dp,
-                        )
-                        DialMatchRow(
-                            contact = contact,
-                            shape = shape,
-                            onSelect = { viewModel.selectContact(contact) },
-                            onCall = { viewModel.startCall(contact.number) },
-                        )
+                        val shape = PhoneShapes.groupedRow(first, last)
+                        val animateIn = remember(contact.id) { animatedIds.add(contact.id) }
+                        Reveal(
+                            shown = true,
+                            delayMs = minOf(index, 6) * 24,
+                            fromHidden = animateIn,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            DialMatchRow(
+                                contact = contact,
+                                shape = shape,
+                                onSelect = {
+                                    haptics.tick()
+                                    viewModel.selectContact(contact)
+                                },
+                                onCall = { viewModel.startCall(contact.number) },
+                            )
+                        }
                     }
                 }
             } else {
@@ -130,48 +156,117 @@ fun DialerScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Spacer(Modifier.weight(1f))
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .alpha(if (canDial) 1f else 0.4f)
-                    .clip(CircleShape)
-                    .background(palette.accent)
-                    .clickable(enabled = canDial) { viewModel.startCall(state.dialInput) },
-                contentAlignment = Alignment.Center,
-            ) {
-                AppIcon(
-                    kind = PhoneIconKind.Call,
-                    contentDescription = "拨打电话",
-                    modifier = Modifier.size(28.dp),
-                    tint = palette.onAccent,
-                )
-            }
+            CallActionButton(
+                canDial = canDial,
+                onClick = { viewModel.startCall(state.dialInput) },
+            )
             Spacer(Modifier.weight(1f))
-            val hasInput = state.dialInput.isNotEmpty()
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .alpha(if (hasInput) 1f else 0.35f)
-                    .clip(CircleShape)
-                    .combinedClickable(
-                        enabled = hasInput,
-                        onClick = viewModel::onBackspace,
-                        onLongClick = viewModel::onClearDial,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                AppIcon(
-                    kind = PhoneIconKind.Backspace,
-                    contentDescription = "删除一位，长按清空",
-                    modifier = Modifier.size(26.dp),
-                    tint = palette.text,
-                    strokeWidth = 1.9.dp,
-                )
-            }
+            BackspaceButton(
+                enabled = state.dialInput.isNotEmpty(),
+                onBackspace = viewModel::onBackspace,
+                onClear = viewModel::onClearDial,
+            )
         }
 
         // 底部为悬浮导航胶囊留出空间，避免遮挡拨号键与操作行。
         Spacer(Modifier.height(96.dp))
+    }
+}
+
+@Composable
+private fun CallActionButton(
+    canDial: Boolean,
+    onClick: () -> Unit,
+) {
+    val palette = LocalPhonePalette.current
+    val haptics = rememberPhoneHaptics()
+    val interaction = remember { MutableInteractionSource() }
+    val container by animateColorAsState(
+        targetValue = if (canDial) palette.accent else palette.surfaceAlt,
+        animationSpec = tween(PhoneMotion.MEDIUM_MS),
+        label = "call-button-container",
+    )
+    val content by animateColorAsState(
+        targetValue = if (canDial) palette.onAccent else palette.muted,
+        animationSpec = tween(PhoneMotion.MEDIUM_MS),
+        label = "call-button-content",
+    )
+    Box(
+        modifier = Modifier
+            .pressScale(interaction, pressedScale = 0.9f, enabled = canDial)
+            .size(64.dp)
+            .shadow(
+                elevation = if (canDial) 10.dp else 0.dp,
+                shape = CircleShape,
+                clip = false,
+                ambientColor = palette.accent.copy(alpha = 0.4f),
+                spotColor = palette.accent.copy(alpha = 0.5f),
+            )
+            .clip(CircleShape)
+            .background(container)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                enabled = canDial,
+                role = Role.Button,
+            ) {
+                haptics.confirm()
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        AppIcon(
+            kind = PhoneIconKind.Call,
+            contentDescription = "拨打电话",
+            modifier = Modifier.size(28.dp),
+            tint = content,
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun BackspaceButton(
+    enabled: Boolean,
+    onBackspace: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val palette = LocalPhonePalette.current
+    val haptics = rememberPhoneHaptics()
+    val interaction = remember { MutableInteractionSource() }
+    val content by animateColorAsState(
+        targetValue = if (enabled) palette.text else palette.muted.copy(alpha = 0.4f),
+        animationSpec = tween(PhoneMotion.FAST_MS),
+        label = "backspace-content",
+    )
+    Box(
+        modifier = Modifier
+            .pressScale(interaction, pressedScale = 0.86f, enabled = enabled)
+            .size(56.dp)
+            .clip(CircleShape)
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                role = Role.Button,
+                onLongClick = {
+                    haptics.longPress()
+                    onClear()
+                },
+                onClick = {
+                    haptics.tick()
+                    onBackspace()
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        AppIcon(
+            kind = PhoneIconKind.Backspace,
+            contentDescription = "删除一位，长按清空",
+            modifier = Modifier.size(26.dp),
+            tint = content,
+            strokeWidth = 1.9.dp,
+        )
     }
 }
 
@@ -186,36 +281,55 @@ private fun DialDisplay(state: PhoneUiState) {
             .padding(horizontal = 24.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (matchedName != null) {
-            Text(
-                text = matchedName,
-                style = MaterialTheme.typography.titleMedium,
-                color = palette.onAccentSoft,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(4.dp))
+        AnimatedContent(
+            targetState = matchedName,
+            transitionSpec = {
+                (fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 3 }) togetherWith
+                    (fadeOut(tween(110)) + slideOutVertically(tween(150)) { -it / 4 })
+            },
+            label = "dial-matched-name",
+        ) { name ->
+            Box(
+                modifier = Modifier.height(28.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (name != null) {
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = palette.onAccentSoft,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
-        if (input.isEmpty()) {
-            Text(
-                text = "输入号码",
-                style = MaterialTheme.typography.headlineMedium,
-                color = palette.muted.copy(alpha = 0.55f),
-                maxLines = 1,
-            )
-        } else {
-            Text(
-                text = PhoneNumber.formatDialInput(input),
-                style = MaterialTheme.typography.headlineMedium,
-                color = palette.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Spacer(Modifier.height(4.dp))
+        AnimatedContent(
+            targetState = input.isEmpty(),
+            transitionSpec = { fadeIn(tween(PhoneMotion.FAST_MS)) togetherWith fadeOut(tween(PhoneMotion.FAST_MS)) },
+            label = "dial-number",
+        ) { empty ->
+            if (empty) {
+                Text(
+                    text = "输入号码",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = palette.muted.copy(alpha = 0.55f),
+                    maxLines = 1,
+                )
+            } else {
+                Text(
+                    text = PhoneNumber.formatDialInput(input),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = palette.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DialPad(
     onDigit: (Char) -> Unit,
@@ -252,12 +366,32 @@ private fun DialKeyButton(
     onLongClick: (() -> Unit)?,
 ) {
     val palette = LocalPhonePalette.current
+    val haptics = rememberPhoneHaptics()
+    val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
+            .pressScale(interaction, pressedScale = 0.9f)
             .size(66.dp)
             .clip(CircleShape)
             .background(palette.surface)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            .border(1.dp, palette.hairline, CircleShape)
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onLongClick = if (onLongClick != null) {
+                    {
+                        haptics.longPress()
+                        onLongClick()
+                    }
+                } else {
+                    null
+                },
+                onClick = {
+                    haptics.tick()
+                    onClick()
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -294,14 +428,21 @@ private fun DialMatchRow(
     onCall: () -> Unit,
 ) {
     val palette = LocalPhonePalette.current
+    val interaction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 2.dp)
             .height(60.dp)
+            .pressScale(interaction, pressedScale = 0.978f)
             .clip(shape)
             .background(palette.surface)
-            .clickable(onClick = onSelect)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onSelect,
+            )
             .padding(start = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
