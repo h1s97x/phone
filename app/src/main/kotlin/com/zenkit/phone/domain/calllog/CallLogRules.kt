@@ -182,7 +182,6 @@ object CallLogRules {
         CallType.MISSED -> "未接来电"
         CallType.REJECTED -> "已拒接"
         CallType.BLOCKED -> "已拦截"
-        CallType.ANSWERED_EXTERNALLY -> "外部接听"
         CallType.VOICEMAIL -> "语音信箱"
         else -> if (entry.durationSeconds > 0) "通话 ${durationText(entry.durationSeconds)}" else "未接通"
     }
