@@ -330,7 +330,8 @@ class PhoneViewModel(
 
     private fun PhoneUiState.rebuildCallLog(): PhoneUiState {
         val directory = CallLogRules.directory(contacts)
-        val filtered = CallLogRules.filter(callLogs, callLogQuery, missedOnly, directory)
+        val merged = CallLogRules.merge(callLogs)
+        val filtered = CallLogRules.filter(merged, callLogQuery, missedOnly, directory)
         return copy(callLogSections = CallLogRules.group(filtered, nowMillis()))
     }
 

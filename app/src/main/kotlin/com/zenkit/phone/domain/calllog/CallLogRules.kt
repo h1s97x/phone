@@ -44,6 +44,51 @@ object CallLogRules {
         }
     }
 
+    /**
+     * 合并连续相同号码、相同类型的通话记录：保留最新一条的时间与类型，
+     * 累加通话时长与重复次数。输入无需预先排序；号码为空或未知（`-1`）的记录不参与合并。
+     */
+    fun merge(entries: List<CallLogEntry>): List<CallLogEntry> {
+        if (entries.size < 2) return entries
+        val sorted = entries.sortedByDescending { it.dateMillis }
+        val result = ArrayList<CallLogEntry>(sorted.size)
+        for (entry in sorted) {
+            val last = result.lastOrNull()
+            if (last != null && mergeKey(last) != null && mergeKey(last) == mergeKey(entry)) {
+                result[result.lastIndex] = last.copy(
+                    durationSeconds = last.durationSeconds + entry.durationSeconds,
+                    cachedName = last.cachedName?.takeIf { it.isNotBlank() } ?: entry.cachedName,
+                    repeatCount = last.repeatCount + entry.repeatCount,
+                )
+            } else {
+                result.add(entry)
+            }
+        }
+        return result
+    }
+
+    private fun mergeKey(entry: CallLogEntry): String? {
+        val raw = entry.number.trim()
+        if (raw.isEmpty() || raw == "-1") return null
+        val key = PhoneNumber.canonicalKey(raw)
+        if (key.isEmpty()) return null
+        return "$key#${entry.type.name}"
+    }
+
+    /** 列表副标题：类型 / 详情 · 共 N 次 · 时间。 */
+    fun subtitle(entry: CallLogEntry, zone: ZoneId = ZoneId.systemDefault()): String {
+        val parts = ArrayList<String>(4)
+        if (entry.type == CallType.INCOMING || entry.type == CallType.OUTGOING) {
+            parts.add(typeLabel(entry.type))
+        }
+        parts.add(detailText(entry))
+        if (entry.repeatCount > 1) {
+            parts.add("共 ${entry.repeatCount} 次")
+        }
+        parts.add(timeText(entry.dateMillis, zone))
+        return parts.joinToString(" · ")
+    }
+
     /** 按自然日倒序分组：今天 / 昨天 / M月d日 周X / yyyy年M月d日 周X。 */
     fun group(
         entries: List<CallLogEntry>,

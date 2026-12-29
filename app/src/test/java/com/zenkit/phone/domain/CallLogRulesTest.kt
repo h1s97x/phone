@@ -79,6 +79,75 @@ class CallLogRulesTest {
         assertEquals(listOf(1L), CallLogRules.filter(entries, "alice", false).map { it.id })
     }
 
+    // ---------- merge ----------
+
+    @Test
+    fun mergeCollapsesConsecutiveSameNumberAndType() {
+        val entries = listOf(
+            entry(1, "13800138000", null, CallType.INCOMING, millis(2026, 12, 28, 9, 30), 30),
+            entry(2, "13800138000", null, CallType.INCOMING, millis(2026, 12, 28, 9, 20), 45),
+            entry(3, "+86 138 0013 8000", "张三", CallType.INCOMING, millis(2026, 12, 28, 9, 10), 10),
+            entry(4, "13912345678", null, CallType.OUTGOING, millis(2026, 12, 28, 8, 0), 5),
+            entry(5, "13800138000", null, CallType.INCOMING, millis(2026, 12, 27, 23, 0), 7),
+        )
+        val merged = CallLogRules.merge(entries)
+        assertEquals(listOf(1L, 4L, 5L), merged.map { it.id })
+        val first = merged[0]
+        assertEquals(3, first.repeatCount)
+        assertEquals(85, first.durationSeconds)
+        assertEquals(millis(2026, 12, 28, 9, 30), first.dateMillis)
+        assertEquals("张三", first.cachedName)
+        assertEquals(1, merged[1].repeatCount)
+    }
+
+    @Test
+    fun mergeKeepsDifferentTypesAndUnknownNumbersSeparate() {
+        val entries = listOf(
+            entry(1, "10086", null, CallType.OUTGOING, millis(2026, 12, 28, 9, 30)),
+            entry(2, "10086", null, CallType.MISSED, millis(2026, 12, 28, 9, 20)),
+            entry(3, "-1", null, CallType.MISSED, millis(2026, 12, 28, 9, 10)),
+            entry(4, "-1", null, CallType.MISSED, millis(2026, 12, 28, 9, 0)),
+            entry(5, "", null, CallType.MISSED, millis(2026, 12, 28, 8, 50)),
+            entry(6, "  ", null, CallType.MISSED, millis(2026, 12, 28, 8, 40)),
+        )
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L, 6L), CallLogRules.merge(entries).map { it.id })
+    }
+
+    @Test
+    fun mergeHandlesUnsortedInputAndShortLists() {
+        val entries = listOf(
+            entry(1, "10086", null, CallType.MISSED, millis(2026, 12, 28, 9, 0)),
+            entry(2, "10086", null, CallType.MISSED, millis(2026, 12, 28, 9, 30)),
+        )
+        val merged = CallLogRules.merge(entries)
+        assertEquals(1, merged.size)
+        assertEquals(2, merged[0].repeatCount)
+        assertEquals(millis(2026, 12, 28, 9, 30), merged[0].dateMillis)
+        assertEquals(2L, merged[0].id)
+
+        assertTrue(CallLogRules.merge(emptyList()).isEmpty())
+        val single = listOf(entry(1, "10086"))
+        assertEquals(single, CallLogRules.merge(single))
+    }
+
+    @Test
+    fun subtitleIncludesTypeRepeatCountAndTime() {
+        val base = entry(1, "13800138000", null, CallType.INCOMING, millis(2026, 12, 28, 14, 22), 80)
+        assertEquals("呼入 · 通话 1分20秒 · 14:22", CallLogRules.subtitle(base, zone))
+        assertEquals(
+            "呼入 · 通话 3分20秒 · 共 3 次 · 14:22",
+            CallLogRules.subtitle(base.copy(repeatCount = 3, durationSeconds = 200), zone),
+        )
+        assertEquals(
+            "未接来电 · 共 2 次 · 14:22",
+            CallLogRules.subtitle(base.copy(type = CallType.MISSED, durationSeconds = 0, repeatCount = 2), zone),
+        )
+        assertEquals(
+            "已拒接 · 14:22",
+            CallLogRules.subtitle(base.copy(type = CallType.REJECTED, durationSeconds = 0), zone),
+        )
+    }
+
     // ---------- group ----------
 
     @Test

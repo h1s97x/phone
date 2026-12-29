@@ -471,6 +471,31 @@ class PhoneViewModelTest {
         assertEquals(2, viewModel.state.value.filteredCallCount)
     }
 
+    @Test
+    fun consecutiveSameNumberEntriesAreMergedInSections() {
+        permissions.callLog = true
+        repo.callLogs = listOf(
+            entry(1, "13800138000", type = CallType.MISSED, dateMillis = millis(2026, 12, 28, 9, 30)),
+            entry(2, "13800138000", type = CallType.MISSED, dateMillis = millis(2026, 12, 28, 9, 20)),
+            entry(3, "13912345678", type = CallType.OUTGOING, dateMillis = millis(2026, 12, 28, 9, 10), durationSeconds = 12),
+            entry(4, "13800138000", type = CallType.MISSED, dateMillis = millis(2026, 12, 28, 8, 0)),
+        )
+        viewModel.onResume()
+
+        var state = viewModel.state.value
+        assertEquals(4, state.callLogs.size)
+        assertEquals(3, state.missedCount)
+        val rows = state.callLogSections.single().entries
+        assertEquals(listOf(1L, 3L, 4L), rows.map { it.id })
+        assertEquals(2, rows.first().repeatCount)
+        assertEquals(3, state.filteredCallCount)
+
+        viewModel.onMissedOnlyChange(true)
+        state = viewModel.state.value
+        assertEquals(listOf(1L, 4L), state.callLogSections.single().entries.map { it.id })
+        assertEquals(3, state.missedCount)
+    }
+
     // ---------- 联系人筛选 ----------
 
     @Test
