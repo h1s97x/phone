@@ -4,7 +4,9 @@ All notable changes to Phone will be documented in this file.
 
 The format is based on Keep a Changelog.
 
-## [Unreleased] - 2026-12-29
+## [Unreleased]
+
+## [0.0.2] - 2026-12-30
 
 ### Added
 
@@ -12,6 +14,7 @@ The format is based on Keep a Changelog.
 - 通话记录：长按记录打开详情（类型、号码、完整时间、时长、合并次数），支持复制号码、发短信、新建联系人、直接拨打；列表底部支持「加载更多」分页（每次 +500，上限 5000 条）；识别系统「外部接听」类型（type=7）；记录页右上角新增系统通话设置快捷入口。
 - 联系人：支持多号码（去重、首选号码优先），点击多号码联系人先弹出号码选择；收藏联系人置顶并显示星标；有照片时显示缩略图头像（LRU 缓存）；支持全拼前缀搜索（如 `zhangsan`）。
 - 应用联动：联系人查询读取系统 `ContactsProvider` 并新增 `LOOKUP_KEY` 投影（不建私有通讯录副本，内存缓存）；通话记录列表 / 详情、拨号联想、联系人页点击头像或姓名优先显式打开 ZenKit 联系人（`com.zenkit.contacts`），携带自定义 scheme `zenkitcontact://contact/{lookupKey}?id=...` 与联系人 extras，随后回退系统联系人 `VIEW` lookup / 联系人 id URI，仍失败展示应用内联系人详情；通话记录列表与详情解析并展示系统联系人头像（保留类型小徽标），详情支持「查看联系人」「编辑联系人」；联系人页右上角新增「打开联系人应用」入口；只装「电话」时功能照常可用。
+- 进程重建恢复：通过 `SavedStateHandle` 保存并恢复页签、拨号输入、通话记录 / 联系人搜索词、「仅未接」筛选、分页上限与待拨号码；待拨号码只消费一次，异常存储值回落默认。
 
 ### Changed
 
@@ -19,14 +22,16 @@ The format is based on Keep a Changelog.
 - 拨号联想排序调整并支持 T9 子串；联系人搜索覆盖全部号码并按收藏优先排序。
 - 通话记录列表有匹配联系人时以联系人头像（叠加通话类型小徽标）替代纯类型图标，未匹配记录仍使用类型图标。
 - `CHANGELOG.md` 开头说明去掉 ZenKit 前缀（历史条目未改动）。
+- 版本号升级为 `0.0.2`（`VERSION_CODE=2`）。
 
 ### Fixed
 
 - 修正外部接听记录副标题重复显示类型、丢失通话时长的问题。
+- 修正未知 / 私密号码 `-1` 被当作号码 `1` 参与通话记录筛选、联系人目录与合并的问题；未知号码仍可按标题「未知」筛选并展示为「未知号码」。
 
 ### 验证
 
-- 单元测试 118 个全部通过（新增 6 个：`ContactLinks` 自定义深链构造与编码、`ContactAssembler` 的 `lookupKey` 聚合、`CallLogRules` 联系人目录与通话记录匹配）；`:app:assembleDebug` 通过，`app/build/outputs/apk/debug/app-debug.apk` 大小 10,896,028 字节（约 10.4 MB）；未在真机 / 模拟器上实测。
+- 单元测试 122 个全部通过（新增 10 个：外部接听等类型与联系人目录、未知号码 `-1` 过滤与合并边界、进程重建状态恢复 / 非法值回落 / 待拨号码单次消费等）；`:app:assembleDebug` 通过，`app/build/outputs/apk/debug/app-debug.apk` 大小 10,896,028 字节（约 10.4 MB）；未在真机 / 模拟器上实测。
 
 ## [0.0.1] - 2026-12-29
 
