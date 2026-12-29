@@ -90,6 +90,16 @@ class DialMatcherTest {
     }
 
     @Test
+    fun matchesSecondaryNumbersOfContact() {
+        val list = listOf(
+            PhoneContact(1, "张三", "13800138000", listOf("13800138000", "010-88886666")),
+            PhoneContact(2, "李四", "13912345678"),
+        )
+        assertEquals(listOf("张三"), DialMatcher.match(list, "8888").map { it.name })
+        assertEquals(listOf("张三"), DialMatcher.match(list, "138").map { it.name })
+    }
+
+    @Test
     fun t9KeyMapping() {
         assertEquals("97", DialMatcher.t9Key("张三"))
         assertEquals("973", DialMatcher.t9Key("张三丰"))

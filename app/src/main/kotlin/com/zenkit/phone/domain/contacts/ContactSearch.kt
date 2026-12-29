@@ -17,7 +17,7 @@ object ContactSearch {
             contacts.filter { contact ->
                 contact.name.contains(q, ignoreCase = true) ||
                     Pinyin.initials(contact.name).startsWith(upper) ||
-                    (qKey.isNotEmpty() && PhoneNumber.canonicalKey(contact.number).contains(qKey))
+                    (qKey.isNotEmpty() && contact.allNumbers().any { PhoneNumber.canonicalKey(it).contains(qKey) })
             },
         )
     }
@@ -25,4 +25,6 @@ object ContactSearch {
     /** 按姓名拼音首字母稳定排序，便于在列表中按读音快速定位。 */
     fun sort(contacts: List<PhoneContact>): List<PhoneContact> =
         contacts.sortedWith(compareBy({ Pinyin.initials(it.name) }, { it.name }))
+
+    private fun PhoneContact.allNumbers(): List<String> = numbers.ifEmpty { listOf(number) }
 }

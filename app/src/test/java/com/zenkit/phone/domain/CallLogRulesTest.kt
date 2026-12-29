@@ -49,6 +49,12 @@ class CallLogRulesTest {
         assertEquals(2, directory.size)
         assertEquals("张三", directory["13800138000"])
         assertEquals("李四", directory["13912345678"])
+
+        val multi = CallLogRules.directory(
+            listOf(PhoneContact(1, "张三", "13800138000", listOf("13800138000", "010-88886666"))),
+        )
+        assertEquals("张三", multi["13800138000"])
+        assertEquals("张三", multi["01088886666"])
     }
 
     // ---------- filter ----------

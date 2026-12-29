@@ -51,6 +51,17 @@ class ContactSearchTest {
     }
 
     @Test
+    fun searchMatchesAnyNumberOfContact() {
+        val multi = listOf(
+            PhoneContact(1, "张三", "13800138000", listOf("13800138000", "010-88886666")),
+            PhoneContact(2, "李四", "13912345678"),
+        )
+        assertEquals(listOf("张三"), ContactSearch.filter(multi, "8888").map { it.name })
+        assertEquals(listOf("张三"), ContactSearch.filter(multi, "138").map { it.name })
+        assertEquals(emptyList(), ContactSearch.filter(multi, "6666").map { it.name })
+    }
+
+    @Test
     fun noMatchReturnsEmpty() {
         assertEquals(emptyList(), ContactSearch.filter(contacts, "zzz"))
         assertEquals(emptyList(), ContactSearch.filter(contacts, "99999"))

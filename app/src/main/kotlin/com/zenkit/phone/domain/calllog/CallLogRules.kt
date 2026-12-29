@@ -18,9 +18,11 @@ object CallLogRules {
     /** 用本地联系人补全归属姓名：规范号码 → 姓名。 */
     fun directory(contacts: List<PhoneContact>): Map<String, String> = buildMap {
         for (contact in contacts) {
-            if (contact.number.isBlank()) continue
-            val key = PhoneNumber.canonicalKey(contact.number)
-            if (key.isNotEmpty() && !containsKey(key)) put(key, contact.name)
+            for (number in contact.numbers.ifEmpty { listOf(contact.number) }) {
+                if (number.isBlank()) continue
+                val key = PhoneNumber.canonicalKey(number)
+                if (key.isNotEmpty() && !containsKey(key)) put(key, contact.name)
+            }
         }
     }
 

@@ -18,7 +18,25 @@ class ContactAssemblerTest {
         assertEquals(listOf(1L, 2L), contacts.map { it.id })
         assertEquals("张三", contacts[0].name)
         assertEquals("010-12345678", contacts[0].number)
+        assertEquals(
+            listOf("010-12345678", "13800138000", "13900000000"),
+            contacts[0].numbers,
+        )
         assertEquals("13912345678", contacts[1].number)
+        assertEquals(listOf("13912345678"), contacts[1].numbers)
+    }
+
+    @Test
+    fun assembleDeduplicatesNumbersByCanonicalKey() {
+        val rows = listOf(
+            RawPhoneRow(1, "张三", "13800138000", isPrimary = false),
+            RawPhoneRow(1, "张三", "+86 138 0013 8000", isPrimary = true),
+            RawPhoneRow(1, "张三", "010-12345678", isPrimary = false),
+            RawPhoneRow(1, "张三", "01012345678", isPrimary = false),
+        )
+        val contact = ContactAssembler.assemble(rows).single()
+        assertEquals("+86 138 0013 8000", contact.number)
+        assertEquals(listOf("+86 138 0013 8000", "010-12345678"), contact.numbers)
     }
 
     @Test

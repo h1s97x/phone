@@ -13,11 +13,22 @@ data class RawPhoneRow(
 
 /**
  * 把「联系人 × 号码」扁平行按联系人聚合：
- * 优先保留标记为首选的号码，其次保留第一条有效号码；空号码行丢弃。
+ * 每个联系人保留全部有效号码并按规范号码去重；首选号码优先，否则取第一条有效号码。
+ * 空号码行丢弃。
  */
 object ContactAssembler {
 
-    private class Acc(var name: String, var number: String, var isPrimary: Boolean)
+    private class Acc(var name: String) {
+        var primaryNumber: String? = null
+        var hasPrimary = false
+        val numbers = LinkedHashMap<String, String>()
+
+        fun addNumber(number: String) {
+            val key = PhoneNumber.canonicalKey(number)
+            if (key.isEmpty()) return
+            if (!numbers.containsKey(key)) numbers[key] = number
+        }
+    }
 
     fun assemble(rows: List<RawPhoneRow>): List<PhoneContact> {
         val map = LinkedHashMap<Long, Acc>()
@@ -25,22 +36,27 @@ object ContactAssembler {
             val number = row.number?.trim().orEmpty()
             if (number.isEmpty() || PhoneNumber.digits(number).isEmpty()) continue
             val name = row.displayName?.trim().orEmpty()
-            val acc = map[row.contactId]
-            if (acc == null) {
-                map[row.contactId] = Acc(name, number, row.isPrimary)
-            } else {
-                if (acc.name.isEmpty() && name.isNotEmpty()) acc.name = name
-                if (row.isPrimary && !acc.isPrimary) {
-                    acc.number = number
-                    acc.isPrimary = true
-                }
+            val acc = map.getOrPut(row.contactId) { Acc(name) }
+            if (acc.name.isEmpty() && name.isNotEmpty()) acc.name = name
+            acc.addNumber(number)
+            if (row.isPrimary && !acc.hasPrimary) {
+                acc.primaryNumber = number
+                acc.hasPrimary = true
             }
         }
-        return map.map { (id, acc) ->
+        return map.mapNotNull { (id, acc) ->
+            val primary = acc.primaryNumber ?: acc.numbers.values.firstOrNull() ?: return@mapNotNull null
+            val primaryKey = PhoneNumber.canonicalKey(primary)
+            val ordered = ArrayList<String>(acc.numbers.size)
+            ordered.add(primary)
+            for ((key, value) in acc.numbers) {
+                if (key != primaryKey) ordered.add(value)
+            }
             PhoneContact(
                 id = id,
-                name = acc.name.ifEmpty { PhoneNumber.format(acc.number) },
-                number = acc.number,
+                name = acc.name.ifEmpty { PhoneNumber.format(primary) },
+                number = primary,
+                numbers = ordered,
             )
         }
     }

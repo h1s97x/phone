@@ -48,10 +48,17 @@ object DialMatcher {
         val t9Substring = ArrayList<PhoneContact>()
 
         for (contact in contacts) {
-            val numberKey = PhoneNumber.canonicalKey(contact.number)
-            val rawDigits = PhoneNumber.digits(contact.number)
-            val isPrefix = numberKey.startsWith(inputKey) || rawDigits.startsWith(digits)
-            val isContains = !isPrefix && (numberKey.contains(inputKey) || rawDigits.contains(digits))
+            var isPrefix = false
+            var isContains = false
+            for (number in contact.numbers.ifEmpty { listOf(contact.number) }) {
+                val numberKey = PhoneNumber.canonicalKey(number)
+                val rawDigits = PhoneNumber.digits(number)
+                if (numberKey.startsWith(inputKey) || rawDigits.startsWith(digits)) {
+                    isPrefix = true
+                    break
+                }
+                if (numberKey.contains(inputKey) || rawDigits.contains(digits)) isContains = true
+            }
             val t9 = if (t9Eligible) t9Key(contact.name) else ""
             val isT9Prefix = t9.isNotEmpty() && t9.startsWith(digits)
             val isT9Substring = !isT9Prefix && t9.isNotEmpty() && t9.contains(digits)
