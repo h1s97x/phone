@@ -3,8 +3,20 @@ package com.zenkit.phone.ui
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,15 +36,19 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,6 +56,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zenkit.phone.permissions.PhonePermissions
 import com.zenkit.phone.ui.components.AppIcon
 import com.zenkit.phone.ui.components.PhoneIconKind
+import com.zenkit.phone.ui.components.PhoneMotion
+import com.zenkit.phone.ui.components.pressScale
+import com.zenkit.phone.ui.components.rememberPhoneHaptics
 import com.zenkit.phone.ui.screen.CallLogScreen
 import com.zenkit.phone.ui.screen.ContactsScreen
 import com.zenkit.phone.ui.screen.DialerScreen
@@ -52,6 +71,7 @@ fun PhoneApp(viewModel: PhoneViewModel) {
     val palette = LocalPhonePalette.current
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val stateHolder = rememberSaveableStateHolder()
 
     val callLogLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -112,16 +132,39 @@ fun PhoneApp(viewModel: PhoneViewModel) {
             .fillMaxSize()
             .background(palette.background),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding(),
-        ) {
-            when (state.tab) {
-                PhoneTab.DIALER -> DialerScreen(state = state, viewModel = viewModel)
-                PhoneTab.RECENTS -> CallLogScreen(state = state, viewModel = viewModel)
-                PhoneTab.CONTACTS -> ContactsScreen(state = state, viewModel = viewModel)
+        AnimatedContent(
+            targetState = state.tab,
+            transitionSpec = {
+                val forward = targetState.ordinal > initialState.ordinal
+                val inDir = if (forward) 1 else -1
+                (
+                    slideInHorizontally(
+                        animationSpec = tween(PhoneMotion.SLOW_MS, easing = FastOutSlowInEasing),
+                        initialOffsetX = { inDir * it / 7 },
+                    ) + fadeIn(tween(240, delayMillis = 70))
+                    ) togetherWith (
+                    slideOutHorizontally(
+                        animationSpec = tween(PhoneMotion.MEDIUM_MS, easing = FastOutSlowInEasing),
+                        targetOffsetX = { -inDir * it / 9 },
+                    ) + fadeOut(tween(170))
+                    )
+            },
+            modifier = Modifier.fillMaxSize(),
+            label = "phone-tab",
+        ) { tab ->
+            stateHolder.SaveableStateProvider(tab.name) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
+                ) {
+                    when (tab) {
+                        PhoneTab.DIALER -> DialerScreen(state = state, viewModel = viewModel)
+                        PhoneTab.RECENTS -> CallLogScreen(state = state, viewModel = viewModel)
+                        PhoneTab.CONTACTS -> ContactsScreen(state = state, viewModel = viewModel)
+                    }
+                }
             }
         }
 
@@ -145,9 +188,9 @@ fun PhoneApp(viewModel: PhoneViewModel) {
         ) { data ->
             Snackbar(
                 snackbarData = data,
-                shape = RoundedCornerShape(16.dp),
-                containerColor = palette.text,
-                contentColor = palette.surface,
+                shape = RoundedCornerShape(18.dp),
+                containerColor = if (palette.isDark) palette.surfaceAlt else palette.text,
+                contentColor = if (palette.isDark) palette.text else palette.surface,
                 actionColor = palette.accent,
                 dismissActionContentColor = palette.muted,
             )
@@ -162,13 +205,15 @@ private fun FloatingCapsuleNav(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPhonePalette.current
+    val haptics = rememberPhoneHaptics()
     Surface(
         modifier = modifier,
         shape = PhoneShapes.Pill,
         color = palette.surface,
         contentColor = palette.text,
-        shadowElevation = 12.dp,
+        shadowElevation = if (palette.isDark) 0.dp else 14.dp,
         tonalElevation = 0.dp,
+        border = BorderStroke(1.dp, palette.hairline),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
@@ -177,26 +222,57 @@ private fun FloatingCapsuleNav(
         ) {
             PhoneTab.entries.forEach { tab ->
                 val isSelected = tab == selected
-                val contentColor = if (isSelected) palette.onAccentSoft else palette.muted
+                val interaction = remember(tab) { MutableInteractionSource() }
+                val container by animateColorAsState(
+                    targetValue = if (isSelected) palette.accentSoft else Color.Transparent,
+                    animationSpec = tween(PhoneMotion.MEDIUM_MS),
+                    label = "nav-container",
+                )
+                val content by animateColorAsState(
+                    targetValue = if (isSelected) palette.onAccentSoft else palette.muted,
+                    animationSpec = tween(PhoneMotion.MEDIUM_MS),
+                    label = "nav-content",
+                )
+                val iconScale by animateFloatAsState(
+                    targetValue = if (isSelected) 1.08f else 1f,
+                    animationSpec = PhoneMotion.spatialSpring(dampingRatio = 0.6f, stiffness = 520f),
+                    label = "nav-icon",
+                )
                 Column(
                     modifier = Modifier
+                        .pressScale(interaction, pressedScale = 0.9f)
                         .clip(PhoneShapes.Pill)
-                        .background(if (isSelected) palette.accentSoft else Color.Transparent)
-                        .clickable { onSelected(tab) }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .background(container)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = ripple(bounded = true, color = palette.accent.copy(alpha = 0.2f)),
+                            role = Role.Tab,
+                            onClick = {
+                                if (!isSelected) {
+                                    haptics.select()
+                                    onSelected(tab)
+                                }
+                            },
+                        )
+                        .padding(horizontal = 15.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     AppIcon(
                         kind = tabIcon(tab),
                         contentDescription = null,
-                        modifier = Modifier.size(22.dp),
-                        tint = contentColor,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            },
+                        tint = content,
                     )
                     Spacer(Modifier.height(3.dp))
                     Text(
                         text = tab.label,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                        color = contentColor,
+                        color = content,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1,
                     )
