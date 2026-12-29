@@ -1,6 +1,7 @@
 package com.zenkit.phone.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -9,12 +10,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** 联系人头像占位底色：按姓名稳定取色，同一联系人每次进入颜色一致。 */
+/** 联系人头像底色：按姓名稳定取色，同一联系人每次进入颜色一致。 */
 object PhoneAvatarColors {
     private val COLORS = listOf(
         Color(0xFF4F8EF7),
@@ -44,18 +47,31 @@ fun contactInitial(name: String): String {
     return trimmed.substring(0, 1).uppercase()
 }
 
-/** 联系人头像占位：彩色圆底 + 姓名首字符。 */
+/** 头像底色提亮：顶部高光用，保持色相不变。 */
+private fun lighten(color: Color, amount: Float): Color = Color(
+    red = color.red + (1f - color.red) * amount,
+    green = color.green + (1f - color.green) * amount,
+    blue = color.blue + (1f - color.blue) * amount,
+    alpha = 1f,
+)
+
+/** 联系人头像占位：纵向渐变圆底 + 顶部高光 + 细描边 + 姓名首字符。 */
 @Composable
 fun ContactAvatar(
     name: String,
     size: Dp,
     modifier: Modifier = Modifier,
 ) {
+    val base = PhoneAvatarColors.forName(name.ifBlank { "?" })
+    val brush = Brush.verticalGradient(
+        colors = listOf(lighten(base, 0.18f), base),
+    )
     Box(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(PhoneAvatarColors.forName(name.ifBlank { "?" })),
+            .background(brush)
+            .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Text(
