@@ -494,7 +494,7 @@ private fun CallLogDetailDialog(
     val clipboard = LocalClipboardManager.current
     val haptics = rememberPhoneHaptics()
     val rawNumber = entry.number.trim()
-    val hasNumber = rawNumber.isNotEmpty() && rawNumber != "-1"
+    val hasNumber = rawNumber.isNotEmpty() && !PhoneNumber.isUnknownNumber(rawNumber)
     val dialable = PhoneNumber.canDial(entry.number)
     val title = CallLogRules.displayTitle(entry, directory)
     val contactName = entry.cachedName?.trim()?.takeIf { it.isNotEmpty() }

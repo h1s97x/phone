@@ -66,6 +66,16 @@ class PhoneNumberTest {
     }
 
     @Test
+    fun unknownNumberMinusOneIsNotSearchableOrDialable() {
+        assertEquals("", PhoneNumber.canonicalKey("-1"))
+        assertEquals("", PhoneNumber.canonicalKey("  -1 "))
+        assertEquals("", PhoneNumber.dialTarget("-1"))
+        assertFalse(PhoneNumber.canDial("-1"))
+        assertFalse(PhoneNumber.canDial(" -1 "))
+        assertFalse(PhoneNumber.isStandardLength("-1"))
+    }
+
+    @Test
     fun formatHandlesEightDigitAreaSubscriberAndCountryPrefixedLandline() {
         assertEquals("0755 1234 5678", PhoneNumber.format("0755-12345678"))
         assertEquals("010 123 4567", PhoneNumber.format("010-1234567"))

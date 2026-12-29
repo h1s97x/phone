@@ -55,7 +55,7 @@ object CallLogRules {
     ): List<CallLogEntry> {
         val q = query.trim()
         val qDigits = q.filter { it.isDigit() }
-        val qKey = if (qDigits.isEmpty()) "" else PhoneNumber.canonicalKey(q)
+        val qKey = if (qDigits.isEmpty()) "" else PhoneNumber.canonicalKey(q).ifEmpty { qDigits }
         return entries.filter { entry ->
             if (missedOnly && entry.type != CallType.MISSED) return@filter false
             if (q.isEmpty()) return@filter true
@@ -108,7 +108,7 @@ object CallLogRules {
     /** 系统对未知/私密号码会写入空串或 `-1`，不参与匹配、去重与合并。 */
     private fun isUsableNumber(raw: String): Boolean {
         val trimmed = raw.trim()
-        return trimmed.isNotEmpty() && trimmed != "-1"
+        return trimmed.isNotEmpty() && !PhoneNumber.isUnknownNumber(trimmed)
     }
 
     /** 列表副标题：类型 / 详情 · 共 N 次 · 时间。 */
@@ -175,7 +175,7 @@ object CallLogRules {
         val items = ArrayList<Pair<String, String>>(5)
         items.add("类型" to typeLabel(entry.type))
         val raw = entry.number.trim()
-        items.add("号码" to if (raw.isEmpty() || raw == "-1") "未知号码" else PhoneNumber.format(raw))
+        items.add("号码" to if (raw.isEmpty() || PhoneNumber.isUnknownNumber(raw)) "未知号码" else PhoneNumber.format(raw))
         items.add("时间" to dateTimeText(entry.dateMillis, zone))
         items.add("通话时长" to if (entry.durationSeconds > 0) durationText(entry.durationSeconds) else "未接通")
         if (entry.repeatCount > 1) items.add("次数" to "共 ${entry.repeatCount} 次")
@@ -218,11 +218,11 @@ object CallLogRules {
     fun displayTitle(entry: CallLogEntry, directory: Map<String, String> = emptyMap()): String {
         val cached = entry.cachedName?.trim().orEmpty()
         if (cached.isNotEmpty()) return cached
-        val key = PhoneNumber.canonicalKey(entry.number)
+        val number = entry.number.trim()
+        if (number.isEmpty() || PhoneNumber.isUnknownNumber(number)) return "未知号码"
+        val key = PhoneNumber.canonicalKey(number)
         val matched = if (key.isEmpty()) null else directory[key]
         if (!matched.isNullOrBlank()) return matched
-        val number = entry.number.trim()
-        if (number.isEmpty() || number == "-1") return "未知号码"
         return PhoneNumber.format(number)
     }
 }

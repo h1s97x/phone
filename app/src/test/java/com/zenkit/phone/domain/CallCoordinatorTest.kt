@@ -27,6 +27,12 @@ class CallCoordinatorTest {
     }
 
     @Test
+    fun unknownNumberMinusOneNeverProducesCallPlan() {
+        assertEquals(CallPlan.Invalid, CallCoordinator.plan("-1", hasCallPhone = true))
+        assertEquals(CallPlan.Invalid, CallCoordinator.afterPermission("  -1 ", granted = false))
+    }
+
+    @Test
     fun invalidNumbersNeverProduceCallPlan() {
         assertEquals(CallPlan.Invalid, CallCoordinator.plan("", hasCallPhone = true))
         assertEquals(CallPlan.Invalid, CallCoordinator.plan("   ", hasCallPhone = false))

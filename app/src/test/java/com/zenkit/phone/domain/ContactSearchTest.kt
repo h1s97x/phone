@@ -89,6 +89,12 @@ class ContactSearchTest {
     }
 
     @Test
+    fun unknownNumberQueryMinusOneDoesNotMatchContacts() {
+        assertEquals(emptyList(), ContactSearch.filter(contacts, "-1"))
+        assertEquals(emptyList(), ContactSearch.filter(contacts, " -1 "))
+    }
+
+    @Test
     fun sortPlacesStarredContactsFirst() {
         val list = listOf(
             PhoneContact(1, "张三", "13600000001"),

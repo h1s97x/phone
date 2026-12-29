@@ -40,7 +40,7 @@ object ContactAssembler {
         val map = LinkedHashMap<Long, Acc>()
         for (row in rows) {
             val number = row.number?.trim().orEmpty()
-            if (number.isEmpty() || PhoneNumber.digits(number).isEmpty()) continue
+            if (number.isEmpty() || PhoneNumber.canonicalKey(number).isEmpty()) continue
             val name = row.displayName?.trim().orEmpty()
             val acc = map.getOrPut(row.contactId) { Acc(name) }
             if (acc.name.isEmpty() && name.isNotEmpty()) acc.name = name

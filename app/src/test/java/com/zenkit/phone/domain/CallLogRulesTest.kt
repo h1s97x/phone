@@ -419,6 +419,13 @@ class CallLogRulesTest {
     }
 
     @Test
+    fun displayTitleUnknownNumberIgnoresDirectoryNumberOne() {
+        val directory = mapOf("1" to "假联系人")
+        assertEquals("未知号码", CallLogRules.displayTitle(entry(1, "-1"), directory))
+        assertEquals("未知号码", CallLogRules.displayTitle(entry(2, "  -1 "), directory))
+    }
+
+    @Test
     fun mergePrefersNewestCachedNameWhenBothPresent() {
         val entries = listOf(
             entry(1, "13800138000", "新名字", CallType.INCOMING, millis(2026, 12, 28, 9, 30)),

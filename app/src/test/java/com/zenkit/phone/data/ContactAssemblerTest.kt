@@ -136,6 +136,20 @@ class ContactAssemblerTest {
     }
 
     @Test
+    fun assembleSkipsUnknownMinusOneNumberRowsIncludingPrimary() {
+        val rows = listOf(
+            RawPhoneRow(1, "张三", "-1", isPrimary = true),
+            RawPhoneRow(1, "张三", "   -1 ", isPrimary = false),
+            RawPhoneRow(1, "张三", "13800138000", isPrimary = false),
+            RawPhoneRow(2, "李四", "-1", isPrimary = true),
+        )
+        val contacts = ContactAssembler.assemble(rows)
+        assertEquals(listOf(1L), contacts.map { it.id })
+        assertEquals("13800138000", contacts.single().number)
+        assertEquals(listOf("13800138000"), contacts.single().numbers)
+    }
+
+    @Test
     fun assembleKeepsFirstPrimaryRowWhenMultipleRowsMarkedPrimary() {
         val rows = listOf(
             RawPhoneRow(1, "张三", "13800138000", isPrimary = true),

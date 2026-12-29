@@ -24,6 +24,12 @@ class DialMatcherTest {
     }
 
     @Test
+    fun unknownNumberInputNeverMatchesContacts() {
+        assertTrue(DialMatcher.match(contacts, "-1").isEmpty())
+        assertTrue(DialMatcher.match(contacts, " -1 ").isEmpty())
+    }
+
+    @Test
     fun numberPrefixMatchesComeFirst() {
         val result = DialMatcher.match(contacts, "138")
         assertEquals(listOf("张三"), result.map { it.name })

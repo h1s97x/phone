@@ -16,9 +16,13 @@ object PhoneNumber {
 
     fun digits(raw: String): String = raw.filter { it.isDigit() }
 
+    /** 系统通话记录用 `-1` 表示未知 / 私密号码，不能作为号码参与匹配、搜索或拨打。 */
+    fun isUnknownNumber(raw: String): Boolean = raw.trim() == "-1"
+
     /** 用于去重、搜索、归属匹配的键：去掉中国区号 0086 / 86；带 `+` 的部分输入也去掉 86，便于边输入边匹配。 */
     fun canonicalKey(raw: String): String {
         val trimmed = raw.trim()
+        if (isUnknownNumber(trimmed)) return ""
         var d = digits(trimmed)
         val plus = trimmed.startsWith("+")
         if (d.startsWith("0086") && d.length > 11) {
@@ -100,7 +104,7 @@ object PhoneNumber {
      */
     fun dialTarget(raw: String): String {
         val trimmed = raw.trim()
-        if (trimmed.isEmpty()) return ""
+        if (trimmed.isEmpty() || isUnknownNumber(trimmed)) return ""
         if (trimmed.any { it == '*' || it == '#' }) {
             return buildString {
                 for (ch in trimmed) {
