@@ -26,6 +26,8 @@ object PhonePermissions {
             context.startActivity(intent)
         } catch (_: ActivityNotFoundException) {
             // 部分定制系统没有应用详情页，忽略即可。
+        } catch (_: SecurityException) {
+            // 个别系统限制从应用内启动该设置页，忽略即可，避免崩溃。
         }
     }
 }

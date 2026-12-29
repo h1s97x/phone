@@ -59,22 +59,22 @@ class PhoneViewModel(
 
     private var callLogJob: Job? = null
     private var contactsJob: Job? = null
-    private var pendingCall: String? = savedState?.get<String>(PhoneSavedState.PENDING_CALL)
+    private var pendingCall: String? = savedState?.readString(PhoneSavedState.PENDING_CALL)
 
     private fun restoreState(): PhoneUiState {
         val handle = savedState ?: return PhoneUiState()
-        val tab = handle.get<String>(PhoneSavedState.TAB)
+        val tab = handle.readString(PhoneSavedState.TAB)
             ?.let { name -> PhoneTab.entries.firstOrNull { it.name == name } }
             ?: PhoneTab.DIALER
-        val limit = handle.get<Int>(PhoneSavedState.CALL_LOG_LIMIT)
+        val limit = handle.readInt(PhoneSavedState.CALL_LOG_LIMIT)
             ?.takeIf { it in PhoneRepository.DEFAULT_CALL_LOG_LIMIT..PhoneRepository.MAX_CALL_LOG_LIMIT }
             ?: PhoneRepository.DEFAULT_CALL_LOG_LIMIT
         return PhoneUiState(
             tab = tab,
-            dialInput = handle.get<String>(PhoneSavedState.DIAL_INPUT).orEmpty(),
-            callLogQuery = handle.get<String>(PhoneSavedState.CALL_LOG_QUERY).orEmpty(),
-            missedOnly = handle.get<Boolean>(PhoneSavedState.MISSED_ONLY) ?: false,
-            contactsQuery = handle.get<String>(PhoneSavedState.CONTACTS_QUERY).orEmpty(),
+            dialInput = handle.readString(PhoneSavedState.DIAL_INPUT).orEmpty(),
+            callLogQuery = handle.readString(PhoneSavedState.CALL_LOG_QUERY).orEmpty(),
+            missedOnly = handle.readBoolean(PhoneSavedState.MISSED_ONLY) ?: false,
+            contactsQuery = handle.readString(PhoneSavedState.CONTACTS_QUERY).orEmpty(),
             callLogLimit = limit,
         )
     }
@@ -443,3 +443,10 @@ class PhoneViewModel(
             }
     }
 }
+
+// SavedStateHandle.get<T> 在存储类型不匹配时会抛出 ClassCastException，先按 Any? 读取再做类型判断。
+private fun SavedStateHandle.readString(key: String): String? = get<Any?>(key) as? String
+
+private fun SavedStateHandle.readInt(key: String): Int? = get<Any?>(key) as? Int
+
+private fun SavedStateHandle.readBoolean(key: String): Boolean? = get<Any?>(key) as? Boolean

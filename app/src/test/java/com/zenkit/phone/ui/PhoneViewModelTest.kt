@@ -732,6 +732,39 @@ class PhoneViewModelTest {
     }
 
     @Test
+    fun savedStateFallsBackWhenStoredValueTypesAreUnexpected() {
+        val handle = SavedStateHandle()
+        handle[PhoneSavedState.TAB] = 42
+        handle[PhoneSavedState.DIAL_INPUT] = 138
+        handle[PhoneSavedState.CALL_LOG_QUERY] = true
+        handle[PhoneSavedState.MISSED_ONLY] = "true"
+        handle[PhoneSavedState.CONTACTS_QUERY] = 7L
+        handle[PhoneSavedState.CALL_LOG_LIMIT] = "1000"
+        handle[PhoneSavedState.PENDING_CALL] = 123
+        val restored = PhoneViewModel(
+            repository = repo,
+            permissions = permissions,
+            nowMillis = { now },
+            ioDispatcher = Dispatchers.Unconfined,
+            externalScope = scope,
+            savedState = handle,
+        )
+        val state = restored.state.value
+        assertEquals(PhoneTab.DIALER, state.tab)
+        assertEquals("", state.dialInput)
+        assertEquals("", state.callLogQuery)
+        assertFalse(state.missedOnly)
+        assertEquals("", state.contactsQuery)
+        assertEquals(PhoneRepository.DEFAULT_CALL_LOG_LIMIT, state.callLogLimit)
+
+        val restoredEvents = mutableListOf<PhoneEvent>()
+        val job = scope.launch { restored.events.collect { restoredEvents += it } }
+        restored.onCallPermissionResult(granted = true)
+        assertTrue(restoredEvents.isEmpty())
+        job.cancel()
+    }
+
+    @Test
     fun pendingCallSurvivesRecreationAndIsConsumedOnce() {
         permissions.callPhone = false
         val handle = SavedStateHandle()
