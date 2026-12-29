@@ -3,7 +3,8 @@ package com.zenkit.phone.domain.model
 /**
  * 联系人。[number] 为首选号码（拨号与列表副标题展示用），
  * [numbers] 为该联系人全部有效号码（首选号码在前，按规范号码去重）；[starred] 表示系统收藏联系人；
- * [photoUri] 为系统联系人缩略图 URI（为空时显示姓名首字渐变头像）。
+ * [photoUri] 为系统联系人缩略图 URI（为空时显示姓名首字渐变头像）；
+ * [lookupKey] 为系统联系人 LOOKUP_KEY，用于构造跨应用联系人详情深链。
  */
 data class PhoneContact(
     val id: Long,
@@ -12,6 +13,7 @@ data class PhoneContact(
     val numbers: List<String> = listOf(number),
     val starred: Boolean = false,
     val photoUri: String? = null,
+    val lookupKey: String? = null,
 )
 
 /** 系统通话记录类型（对应 CallLog.Calls.TYPE）。 */

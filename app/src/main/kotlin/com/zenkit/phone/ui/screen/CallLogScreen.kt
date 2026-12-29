@@ -55,11 +55,13 @@ import com.zenkit.phone.domain.calllog.CallLogRules
 import com.zenkit.phone.domain.format.PhoneNumber
 import com.zenkit.phone.domain.model.CallLogEntry
 import com.zenkit.phone.domain.model.CallType
+import com.zenkit.phone.domain.model.PhoneContact
 import com.zenkit.phone.ui.PermissionUiState
 import com.zenkit.phone.ui.PhoneIntents
 import com.zenkit.phone.ui.PhoneUiState
 import com.zenkit.phone.ui.PhoneViewModel
 import com.zenkit.phone.ui.components.AppIcon
+import com.zenkit.phone.ui.components.ContactAvatar
 import com.zenkit.phone.ui.components.FilterPill
 import com.zenkit.phone.ui.components.ListCenteredState
 import com.zenkit.phone.ui.components.ListLoadingSkeleton
@@ -90,8 +92,13 @@ fun CallLogScreen(
     val granted = state.callLogPermission == PermissionUiState.GRANTED
     val context = LocalContext.current
     val directory = remember(state.contacts) { CallLogRules.directory(state.contacts) }
+    val contactDirectory = remember(state.contacts) { CallLogRules.contactDirectory(state.contacts) }
     val animatedIds = remember { hashSetOf<Long>() }
     var detailEntry by remember { mutableStateOf<CallLogEntry?>(null) }
+    var fallbackContact by remember { mutableStateOf<PhoneContact?>(null) }
+    val openContact: (PhoneContact) -> Unit = { contact ->
+        if (!PhoneIntents.openContact(context, contact)) fallbackContact = contact
+    }
 
     val contentState = when {
         state.callLogLoading && state.callLogs.isEmpty() -> CallLogContentState.LOADING
@@ -272,6 +279,7 @@ fun CallLogScreen(
                                         val first = index == 0
                                         val last = index == section.entries.size - 1
                                         val animateIn = remember(entry.id) { animatedIds.add(entry.id) }
+                                        val matchedContact = CallLogRules.contactOf(entry, contactDirectory)
                                         Reveal(
                                             shown = true,
                                             delayMs = minOf(index, 8) * 24,
@@ -281,8 +289,10 @@ fun CallLogScreen(
                                             CallLogRow(
                                                 entry = entry,
                                                 directory = directory,
+                                                matchedContact = matchedContact,
                                                 shape = PhoneShapes.groupedRow(first, last),
                                                 onCall = { viewModel.startCall(entry.number) },
+                                                onOpenContact = { matchedContact?.let(openContact) },
                                                 onLongPress = { detailEntry = entry },
                                             )
                                         }
@@ -315,15 +325,30 @@ fun CallLogScreen(
     }
 
     detailEntry?.let { entry ->
+        val matchedContact = CallLogRules.contactOf(entry, contactDirectory)
         CallLogDetailDialog(
             entry = entry,
             directory = directory,
+            matchedContact = matchedContact,
             viewModel = viewModel,
+            onOpenContact = { matchedContact?.let(openContact) },
             onCall = {
                 detailEntry = null
                 viewModel.startCall(entry.number)
             },
             onDismiss = { detailEntry = null },
+        )
+    }
+
+    fallbackContact?.let { contact ->
+        ContactDetailDialog(
+            contact = contact,
+            onCall = { number ->
+                fallbackContact = null
+                viewModel.startCall(number)
+            },
+            onNotify = viewModel::notify,
+            onDismiss = { fallbackContact = null },
         )
     }
 }
@@ -333,8 +358,10 @@ fun CallLogScreen(
 private fun CallLogRow(
     entry: CallLogEntry,
     directory: Map<String, String>,
+    matchedContact: PhoneContact?,
     shape: Shape,
     onCall: () -> Unit,
+    onOpenContact: () -> Unit,
     onLongPress: () -> Unit,
 ) {
     val palette = LocalPhonePalette.current
@@ -345,6 +372,10 @@ private fun CallLogRow(
     val title = CallLogRules.displayTitle(entry, directory)
     val subtitle = CallLogRules.subtitle(entry)
     val (iconBg, iconTint) = typeIconColors(entry.type, palette)
+    val openContact = {
+        haptics.tick()
+        onOpenContact()
+    }
 
     Row(
         modifier = Modifier
@@ -370,20 +401,52 @@ private fun CallLogRow(
             .padding(start = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(iconBg),
-            contentAlignment = Alignment.Center,
-        ) {
-            AppIcon(
-                kind = typeIcon(entry.type),
-                contentDescription = CallLogRules.typeLabel(entry.type),
-                modifier = Modifier.size(19.dp),
-                tint = iconTint,
-                strokeWidth = 2.dp,
-            )
+        if (matchedContact != null) {
+            Box(
+                modifier = Modifier.size(38.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = openContact),
+                ) {
+                    ContactAvatar(name = matchedContact.name, size = 38.dp, photoUri = matchedContact.photoUri)
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(iconBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AppIcon(
+                        kind = typeIcon(entry.type),
+                        contentDescription = CallLogRules.typeLabel(entry.type),
+                        modifier = Modifier.size(9.dp),
+                        tint = iconTint,
+                        strokeWidth = 1.8.dp,
+                    )
+                }
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(iconBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                AppIcon(
+                    kind = typeIcon(entry.type),
+                    contentDescription = CallLogRules.typeLabel(entry.type),
+                    modifier = Modifier.size(19.dp),
+                    tint = iconTint,
+                    strokeWidth = 2.dp,
+                )
+            }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -393,6 +456,11 @@ private fun CallLogRow(
                 color = if (missed) palette.danger else palette.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = if (matchedContact != null) {
+                    Modifier.clickable(role = Role.Button, onClick = openContact)
+                } else {
+                    Modifier
+                },
             )
             Text(
                 text = subtitle,
@@ -415,13 +483,16 @@ private fun CallLogRow(
 private fun CallLogDetailDialog(
     entry: CallLogEntry,
     directory: Map<String, String>,
+    matchedContact: PhoneContact?,
     viewModel: PhoneViewModel,
+    onOpenContact: () -> Unit,
     onCall: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val palette = LocalPhonePalette.current
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val haptics = rememberPhoneHaptics()
     val rawNumber = entry.number.trim()
     val hasNumber = rawNumber.isNotEmpty() && rawNumber != "-1"
     val dialable = PhoneNumber.canDial(entry.number)
@@ -443,13 +514,48 @@ private fun CallLogDetailDialog(
             shadowElevation = if (palette.isDark) 0.dp else 18.dp,
         ) {
             Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = palette.text,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (matchedContact != null) {
+                    val openContact = {
+                        haptics.tick()
+                        onDismiss()
+                        onOpenContact()
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button, onClick = openContact),
+                        ) {
+                            ContactAvatar(
+                                name = matchedContact.name,
+                                size = 44.dp,
+                                photoUri = matchedContact.photoUri,
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = palette.text,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable(role = Role.Button, onClick = openContact),
+                        )
+                    }
+                } else {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = palette.text,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
                 Column(
                     modifier = Modifier
@@ -482,6 +588,38 @@ private fun CallLogDetailDialog(
                     }
                 }
                 Spacer(Modifier.height(14.dp))
+                if (matchedContact != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        PillButton(
+                            label = "查看联系人",
+                            primary = false,
+                            icon = PhoneIconKind.Person,
+                            onClick = {
+                                haptics.tick()
+                                onDismiss()
+                                onOpenContact()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        PillButton(
+                            label = "编辑联系人",
+                            primary = false,
+                            icon = PhoneIconKind.Edit,
+                            onClick = {
+                                if (PhoneIntents.editContact(context, matchedContact)) {
+                                    onDismiss()
+                                } else {
+                                    viewModel.notify("没有可用的通讯录应用")
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

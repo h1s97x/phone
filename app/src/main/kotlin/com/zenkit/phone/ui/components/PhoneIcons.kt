@@ -43,6 +43,7 @@ enum class PhoneIconKind {
     Copy,
     Message,
     ChevronRight,
+    Edit,
 }
 
 /** 统一风格的 Canvas 图标集（24dp 网格、圆头线帽），避免引入额外图标库。 */
@@ -270,6 +271,11 @@ fun AppIcon(
 
             PhoneIconKind.ChevronRight -> {
                 polyline(9.5f, 5.5f, 16f, 12f, 9.5f, 18.5f)
+            }
+
+            PhoneIconKind.Edit -> {
+                polyline(4.5f, 19.5f, 5.5f, 15.3f, 15.6f, 5.2f, 18.8f, 8.4f, 8.7f, 18.5f, 4.5f, 19.5f)
+                line(13.4f, 7.4f, 16.6f, 10.6f)
             }
         }
     }

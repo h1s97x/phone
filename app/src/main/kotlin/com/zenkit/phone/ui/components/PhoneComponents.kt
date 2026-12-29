@@ -434,3 +434,42 @@ fun ListSectionHeader(title: String, count: Int, modifier: Modifier = Modifier) 
         Text(text = count.toString(), style = MaterialTheme.typography.labelSmall, color = palette.muted)
     }
 }
+
+/** 页面标题行右侧的圆形图标按钮（如系统通话设置、打开联系人应用）。 */
+@Composable
+fun ScreenActionButton(
+    icon: PhoneIconKind,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalPhonePalette.current
+    val haptics = rememberPhoneHaptics()
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .padding(top = 6.dp)
+            .pressScale(interaction, pressedScale = 0.86f)
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(palette.surface)
+            .border(1.dp, palette.hairline, CircleShape)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+            ) {
+                haptics.tick()
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        AppIcon(
+            kind = icon,
+            contentDescription = description,
+            modifier = Modifier.size(19.dp),
+            tint = palette.muted,
+            strokeWidth = 1.9.dp,
+        )
+    }
+}

@@ -34,13 +34,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +57,7 @@ import com.zenkit.phone.domain.dialer.DialerInput
 import com.zenkit.phone.domain.format.PhoneNumber
 import com.zenkit.phone.domain.model.PhoneContact
 import com.zenkit.phone.ui.PermissionUiState
+import com.zenkit.phone.ui.PhoneIntents
 import com.zenkit.phone.ui.PhoneUiState
 import com.zenkit.phone.ui.PhoneViewModel
 import com.zenkit.phone.ui.components.AppIcon
@@ -75,8 +79,10 @@ fun DialerScreen(
 ) {
     val palette = LocalPhonePalette.current
     val haptics = rememberPhoneHaptics()
+    val context = LocalContext.current
     val canDial = DialerInput.canDial(state.dialInput)
     val animatedIds = remember { hashSetOf<Long>() }
+    var fallbackContact by remember { mutableStateOf<PhoneContact?>(null) }
 
     Column(modifier = modifier.fillMaxSize()) {
         Column(
@@ -116,6 +122,11 @@ fun DialerScreen(
                                 },
                                 onCall = { viewModel.startCall(contact.number) },
                                 onCopy = { viewModel.notify("已复制号码") },
+                                onOpenContact = {
+                                    if (!PhoneIntents.openContact(context, contact)) {
+                                        fallbackContact = contact
+                                    }
+                                },
                             )
                         }
                     }
@@ -173,6 +184,18 @@ fun DialerScreen(
 
         // 底部为悬浮导航胶囊留出空间，避免遮挡拨号键与操作行。
         Spacer(Modifier.height(96.dp))
+    }
+
+    fallbackContact?.let { contact ->
+        ContactDetailDialog(
+            contact = contact,
+            onCall = { number ->
+                fallbackContact = null
+                viewModel.startCall(number)
+            },
+            onNotify = viewModel::notify,
+            onDismiss = { fallbackContact = null },
+        )
     }
 }
 
@@ -431,11 +454,16 @@ private fun DialMatchRow(
     onSelect: () -> Unit,
     onCall: () -> Unit,
     onCopy: () -> Unit,
+    onOpenContact: () -> Unit,
 ) {
     val palette = LocalPhonePalette.current
     val haptics = rememberPhoneHaptics()
     val clipboard = LocalClipboardManager.current
     val interaction = remember { MutableInteractionSource() }
+    val openContact = {
+        haptics.tick()
+        onOpenContact()
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -458,7 +486,14 @@ private fun DialMatchRow(
             .padding(start = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ContactAvatar(name = contact.name, size = 38.dp, photoUri = contact.photoUri)
+        ContactAvatar(
+            name = contact.name,
+            size = 38.dp,
+            photoUri = contact.photoUri,
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = openContact),
+        )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -467,6 +502,7 @@ private fun DialMatchRow(
                 color = palette.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clickable(role = Role.Button, onClick = openContact),
             )
             Text(
                 text = PhoneNumber.format(contact.number),

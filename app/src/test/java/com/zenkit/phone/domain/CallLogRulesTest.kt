@@ -331,4 +331,41 @@ class CallLogRulesTest {
         assertEquals("未知号码", CallLogRules.displayTitle(entry(5, "   "), directory))
         assertEquals("10086", CallLogRules.displayTitle(entry(6, "10086"), directory))
     }
+
+    @Test
+    fun contactDirectoryAndContactOfResolveAllNumbersAndHandleUnknown() {
+        val zhang = PhoneContact(
+            id = 1,
+            name = "张三",
+            number = "13800138000",
+            numbers = listOf("13800138000", "010-88886666"),
+            photoUri = "content://photo/1",
+            lookupKey = "0r1-zhang",
+        )
+        val li = PhoneContact(
+            id = 2,
+            name = "李四",
+            number = "+86 139 1234 5678",
+            numbers = listOf("+86 139 1234 5678"),
+        )
+        val contacts = CallLogRules.contactDirectory(listOf(zhang, li))
+
+        assertEquals(zhang, contacts["13800138000"])
+        assertEquals(zhang, contacts["01088886666"])
+        assertEquals(li, contacts["13912345678"])
+        assertEquals(zhang, CallLogRules.contactOf(entry(1, "+86 138 0013 8000"), contacts))
+        assertEquals(zhang, CallLogRules.contactOf(entry(2, "010-88886666"), contacts))
+        assertEquals(li, CallLogRules.contactOf(entry(3, "13912345678"), contacts))
+        assertEquals(null, CallLogRules.contactOf(entry(4, "10086"), contacts))
+        assertEquals(null, CallLogRules.contactOf(entry(5, "-1"), contacts))
+        assertEquals(null, CallLogRules.contactOf(entry(6, "   "), contacts))
+    }
+
+    @Test
+    fun contactDirectoryKeepsFirstContactForSharedNumber() {
+        val first = PhoneContact(1, "张三", "13800138000")
+        val second = PhoneContact(2, "李四", "13800138000")
+        val directory = CallLogRules.contactDirectory(listOf(first, second))
+        assertEquals(first, directory["13800138000"])
+    }
 }

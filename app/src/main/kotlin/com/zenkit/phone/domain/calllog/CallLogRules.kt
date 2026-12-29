@@ -26,6 +26,26 @@ object CallLogRules {
         }
     }
 
+    /** 规范号码 → 联系人对象（用于通话记录解析头像、lookupKey 与深链）；同一号码多联系人时先出现者优先。 */
+    fun contactDirectory(contacts: List<PhoneContact>): Map<String, PhoneContact> = buildMap {
+        for (contact in contacts) {
+            for (number in contact.numbers.ifEmpty { listOf(contact.number) }) {
+                if (number.isBlank()) continue
+                val key = PhoneNumber.canonicalKey(number)
+                if (key.isNotEmpty() && !containsKey(key)) put(key, contact)
+            }
+        }
+    }
+
+    /** 按通话记录号码匹配本地联系人；未知号码或无匹配时返回 null。 */
+    fun contactOf(entry: CallLogEntry, contacts: Map<String, PhoneContact>): PhoneContact? {
+        val raw = entry.number.trim()
+        if (raw.isEmpty() || raw == "-1") return null
+        val key = PhoneNumber.canonicalKey(raw)
+        if (key.isEmpty()) return null
+        return contacts[key]
+    }
+
     /** 按号码 / 姓名关键词与「仅未接」筛选，保留原有顺序。 */
     fun filter(
         entries: List<CallLogEntry>,

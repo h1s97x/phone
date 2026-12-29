@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -45,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.zenkit.phone.domain.format.PhoneNumber
 import com.zenkit.phone.domain.model.PhoneContact
 import com.zenkit.phone.ui.PermissionUiState
+import com.zenkit.phone.ui.PhoneIntents
 import com.zenkit.phone.ui.PhoneUiState
 import com.zenkit.phone.ui.PhoneViewModel
 import com.zenkit.phone.ui.components.AppIcon
@@ -56,6 +59,7 @@ import com.zenkit.phone.ui.components.PhoneSearchField
 import com.zenkit.phone.ui.components.PillButton
 import com.zenkit.phone.ui.components.Reveal
 import com.zenkit.phone.ui.components.RowCallButton
+import com.zenkit.phone.ui.components.ScreenActionButton
 import com.zenkit.phone.ui.components.ScreenHeader
 import com.zenkit.phone.ui.components.StateBadge
 import com.zenkit.phone.ui.components.pressScale
@@ -72,9 +76,14 @@ fun ContactsScreen(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPhonePalette.current
+    val context = LocalContext.current
     val granted = state.contactsPermission == PermissionUiState.GRANTED
     val animatedIds = remember { hashSetOf<Long>() }
     var pickerContact by remember { mutableStateOf<PhoneContact?>(null) }
+    var fallbackContact by remember { mutableStateOf<PhoneContact?>(null) }
+    val openContact: (PhoneContact) -> Unit = { contact ->
+        if (!PhoneIntents.openContact(context, contact)) fallbackContact = contact
+    }
 
     val contentState = when {
         state.contactsLoading && state.contacts.isEmpty() -> ContactsContentState.LOADING
@@ -90,15 +99,32 @@ fun ContactsScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp),
         ) {
-            ScreenHeader(
-                title = "联系人",
-                subtitle = when (state.contactsPermission) {
-                    PermissionUiState.GRANTED -> "共 ${state.contacts.size} 位联系人"
-                    PermissionUiState.CHECKING -> "正在检查权限…"
-                    PermissionUiState.ONBOARDING, PermissionUiState.DENIED -> "需要访问系统联系人"
-                },
-                modifier = Modifier.padding(top = 10.dp),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                ScreenHeader(
+                    title = "联系人",
+                    subtitle = when (state.contactsPermission) {
+                        PermissionUiState.GRANTED -> "共 ${state.contacts.size} 位联系人"
+                        PermissionUiState.CHECKING -> "正在检查权限…"
+                        PermissionUiState.ONBOARDING, PermissionUiState.DENIED -> "需要访问系统联系人"
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                ScreenActionButton(
+                    icon = PhoneIconKind.Contacts,
+                    description = "打开联系人应用",
+                    onClick = {
+                        if (!PhoneIntents.openContactsApp(context)) {
+                            viewModel.notify("没有可用的联系人应用")
+                        }
+                    },
+                )
+            }
             if (granted) {
                 Spacer(Modifier.height(12.dp))
                 PhoneSearchField(
@@ -222,12 +248,13 @@ fun ContactsScreen(
                                                     last = index == contacts.lastIndex,
                                                 ),
                                                 onCall = {
-                                    if (contact.numbers.size > 1) {
-                                        pickerContact = contact
-                                    } else {
-                                        viewModel.startCall(contact.number)
-                                    }
-                                },
+                                                    if (contact.numbers.size > 1) {
+                                                        pickerContact = contact
+                                                    } else {
+                                                        viewModel.startCall(contact.number)
+                                                    }
+                                                },
+                                                onOpenContact = { openContact(contact) },
                                             )
                                         }
                                     }
@@ -247,7 +274,23 @@ fun ContactsScreen(
                 pickerContact = null
                 viewModel.startCall(number)
             },
+            onOpenContact = {
+                pickerContact = null
+                openContact(contact)
+            },
             onDismiss = { pickerContact = null },
+        )
+    }
+
+    fallbackContact?.let { contact ->
+        ContactDetailDialog(
+            contact = contact,
+            onCall = { number ->
+                fallbackContact = null
+                viewModel.startCall(number)
+            },
+            onNotify = viewModel::notify,
+            onDismiss = { fallbackContact = null },
         )
     }
 }
@@ -256,6 +299,7 @@ fun ContactsScreen(
 private fun ContactNumberPickerDialog(
     contact: PhoneContact,
     onCall: (String) -> Unit,
+    onOpenContact: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val palette = LocalPhonePalette.current
@@ -272,16 +316,33 @@ private fun ContactNumberPickerDialog(
             shadowElevation = if (palette.isDark) 0.dp else 18.dp,
         ) {
             Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp)) {
-                Text(
-                    text = contact.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = palette.text,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ContactAvatar(
+                        name = contact.name,
+                        size = 42.dp,
+                        photoUri = contact.photoUri,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button, onClick = onOpenContact),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = contact.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = palette.text,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(role = Role.Button, onClick = onOpenContact),
+                    )
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "选择要拨打的号码",
+                    text = "选择要拨打的号码；点按头像或姓名查看联系人",
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                     color = palette.muted,
                 )
@@ -352,11 +413,16 @@ private fun ContactRow(
     contact: PhoneContact,
     shape: Shape,
     onCall: () -> Unit,
+    onOpenContact: () -> Unit,
 ) {
     val palette = LocalPhonePalette.current
     val haptics = rememberPhoneHaptics()
     val interaction = remember { MutableInteractionSource() }
     val dialable = PhoneNumber.canDial(contact.number)
+    val openContact = {
+        haptics.tick()
+        onOpenContact()
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -377,7 +443,14 @@ private fun ContactRow(
             .padding(start = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ContactAvatar(name = contact.name, size = 40.dp, photoUri = contact.photoUri)
+        ContactAvatar(
+            name = contact.name,
+            size = 40.dp,
+            photoUri = contact.photoUri,
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = openContact),
+        )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -387,7 +460,9 @@ private fun ContactRow(
                     color = palette.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .clickable(role = Role.Button, onClick = openContact),
                 )
                 if (contact.starred) {
                     Spacer(Modifier.width(4.dp))

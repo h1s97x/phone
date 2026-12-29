@@ -11,6 +11,7 @@ data class RawPhoneRow(
     val isPrimary: Boolean,
     val isStarred: Boolean = false,
     val photoThumbnailUri: String? = null,
+    val lookupKey: String? = null,
 )
 
 /**
@@ -25,6 +26,7 @@ object ContactAssembler {
         var hasPrimary = false
         var isStarred = false
         var photoUri: String? = null
+        var lookupKey: String? = null
         val numbers = LinkedHashMap<String, String>()
 
         fun addNumber(number: String) {
@@ -46,6 +48,8 @@ object ContactAssembler {
             if (row.isStarred) acc.isStarred = true
             val photo = row.photoThumbnailUri?.trim().orEmpty()
             if (acc.photoUri == null && photo.isNotEmpty()) acc.photoUri = photo
+            val lookupKey = row.lookupKey?.trim().orEmpty()
+            if (acc.lookupKey == null && lookupKey.isNotEmpty()) acc.lookupKey = lookupKey
             if (row.isPrimary && !acc.hasPrimary) {
                 acc.primaryNumber = number
                 acc.hasPrimary = true
@@ -66,6 +70,7 @@ object ContactAssembler {
                 numbers = ordered,
                 starred = acc.isStarred,
                 photoUri = acc.photoUri,
+                lookupKey = acc.lookupKey,
             )
         }
     }

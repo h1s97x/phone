@@ -108,6 +108,19 @@ class ContactAssemblerTest {
     }
 
     @Test
+    fun assembleTakesFirstNonBlankLookupKey() {
+        val rows = listOf(
+            RawPhoneRow(1, "张三", "13800138000", isPrimary = false, lookupKey = null),
+            RawPhoneRow(1, "张三", "13900000000", isPrimary = false, lookupKey = " 0r1-abc "),
+            RawPhoneRow(1, "张三", "010-12345678", isPrimary = true, lookupKey = "other-key"),
+            RawPhoneRow(2, "李四", "13912345678", isPrimary = false, lookupKey = "   "),
+        )
+        val contacts = ContactAssembler.assemble(rows)
+        assertEquals("0r1-abc", contacts[0].lookupKey)
+        assertEquals(null, contacts[1].lookupKey)
+    }
+
+    @Test
     fun assembleEmptyReturnsEmpty() {
         assertTrue(ContactAssembler.assemble(emptyList()).isEmpty())
     }
