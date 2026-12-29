@@ -114,6 +114,25 @@ class CallLogRulesTest {
     }
 
     @Test
+    fun mergeCollapsesNonAdjacentSameDayRecordsAndKeepsOtherDaysSeparate() {
+        val entries = listOf(
+            entry(1, "13800138000", null, CallType.INCOMING, millis(2026, 12, 28, 9, 30), 30),
+            entry(2, "13912345678", null, CallType.OUTGOING, millis(2026, 12, 28, 9, 20), 5),
+            entry(3, "+86 138 0013 8000", "张三", CallType.INCOMING, millis(2026, 12, 28, 8, 0), 12),
+            entry(4, "13800138000", null, CallType.INCOMING, millis(2026, 12, 27, 23, 55), 7),
+        )
+        val merged = CallLogRules.merge(entries, zone)
+        // 同一天的 1 与 3 合并后仍在最新位置，2 次之，跨天的 4 单独保留。
+        assertEquals(listOf(1L, 2L, 4L), merged.map { it.id })
+        assertEquals(2, merged[0].repeatCount)
+        assertEquals(42, merged[0].durationSeconds)
+        assertEquals(millis(2026, 12, 28, 9, 30), merged[0].dateMillis)
+        assertEquals("张三", merged[0].cachedName)
+        assertEquals(7, merged[2].durationSeconds)
+        assertEquals(1, merged[2].repeatCount)
+    }
+
+    @Test
     fun mergeHandlesUnsortedInputAndShortLists() {
         val entries = listOf(
             entry(1, "10086", null, CallType.MISSED, millis(2026, 12, 28, 9, 0)),

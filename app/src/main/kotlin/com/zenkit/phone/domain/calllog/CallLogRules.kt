@@ -45,34 +45,40 @@ object CallLogRules {
     }
 
     /**
-     * 合并连续相同号码、相同类型的通话记录：保留最新一条的时间与类型，
-     * 累加通话时长与重复次数。输入无需预先排序；号码为空或未知（`-1`）的记录不参与合并。
+     * 合并同一天内相同号码、相同类型的通话记录（即使中间夹着其他号码）：
+     * 保留最新一条的时间与类型，累加通话时长与重复次数，结果按最新时间倒序。
+     * 输入无需预先排序；号码为空或未知（`-1`）以及跨天的记录不参与合并。
      */
-    fun merge(entries: List<CallLogEntry>): List<CallLogEntry> {
+    fun merge(entries: List<CallLogEntry>, zone: ZoneId = ZoneId.systemDefault()): List<CallLogEntry> {
         if (entries.size < 2) return entries
         val sorted = entries.sortedByDescending { it.dateMillis }
         val result = ArrayList<CallLogEntry>(sorted.size)
+        val indexByKey = HashMap<String, Int>()
         for (entry in sorted) {
-            val last = result.lastOrNull()
-            if (last != null && mergeKey(last) != null && mergeKey(last) == mergeKey(entry)) {
-                result[result.lastIndex] = last.copy(
-                    durationSeconds = last.durationSeconds + entry.durationSeconds,
-                    cachedName = last.cachedName?.takeIf { it.isNotBlank() } ?: entry.cachedName,
-                    repeatCount = last.repeatCount + entry.repeatCount,
+            val key = mergeKey(entry, zone)
+            val existingIndex = if (key == null) null else indexByKey[key]
+            if (existingIndex != null) {
+                val existing = result[existingIndex]
+                result[existingIndex] = existing.copy(
+                    durationSeconds = existing.durationSeconds + entry.durationSeconds,
+                    cachedName = existing.cachedName?.takeIf { it.isNotBlank() } ?: entry.cachedName,
+                    repeatCount = existing.repeatCount + entry.repeatCount,
                 )
             } else {
+                if (key != null) indexByKey[key] = result.size
                 result.add(entry)
             }
         }
         return result
     }
 
-    private fun mergeKey(entry: CallLogEntry): String? {
+    private fun mergeKey(entry: CallLogEntry, zone: ZoneId): String? {
         val raw = entry.number.trim()
         if (raw.isEmpty() || raw == "-1") return null
         val key = PhoneNumber.canonicalKey(raw)
         if (key.isEmpty()) return null
-        return "$key#${entry.type.name}"
+        val date = Instant.ofEpochMilli(entry.dateMillis).atZone(zone).toLocalDate()
+        return "$date#$key#${entry.type.name}"
     }
 
     /** 列表副标题：类型 / 详情 · 共 N 次 · 时间。 */
