@@ -47,4 +47,6 @@ Android 原生拨号应用，简体中文界面，贴合国内使用习惯：拨
 
 ## 许可证
 
-仓库当前未附带许可证文件，默认保留所有权利。
+本项目采用 [Apache License 2.0](LICENSE)。
+
+Copyright 2026 H1S97X
