@@ -368,4 +368,25 @@ class CallLogRulesTest {
         val directory = CallLogRules.contactDirectory(listOf(first, second))
         assertEquals(first, directory["13800138000"])
     }
+
+    @Test
+    fun unknownNumberMinusOneIsIgnoredByFilterAndDirectories() {
+        val entries = listOf(
+            entry(1, "-1", type = CallType.MISSED, dateMillis = millis(2026, 12, 28, 9, 30)),
+            entry(2, "10086", type = CallType.OUTGOING, dateMillis = millis(2026, 12, 28, 9, 20)),
+            entry(3, "  -1  ", type = CallType.MISSED, dateMillis = millis(2026, 12, 28, 9, 10)),
+        )
+        // 搜索「1」只命中真实包含 1 的号码，不应把未知号码 -1 当成号码 1。
+        assertEquals(listOf(2L), CallLogRules.filter(entries, "1", false).map { it.id })
+        assertEquals(listOf(2L), CallLogRules.filter(entries, "-1", false).map { it.id })
+        // 但按标题「未知」仍可筛选未知号码记录。
+        assertEquals(listOf(1L, 3L), CallLogRules.filter(entries, "未知", false).map { it.id })
+
+        val contacts = listOf(
+            PhoneContact(1, "未知", "-1"),
+            PhoneContact(2, "张三", "13800138000"),
+        )
+        assertEquals(setOf("13800138000"), CallLogRules.directory(contacts).keys)
+        assertEquals(setOf("13800138000"), CallLogRules.contactDirectory(contacts).keys)
+    }
 }

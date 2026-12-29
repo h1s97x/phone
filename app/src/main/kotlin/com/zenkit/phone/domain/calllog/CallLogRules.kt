@@ -19,7 +19,7 @@ object CallLogRules {
     fun directory(contacts: List<PhoneContact>): Map<String, String> = buildMap {
         for (contact in contacts) {
             for (number in contact.numbers.ifEmpty { listOf(contact.number) }) {
-                if (number.isBlank()) continue
+                if (!isUsableNumber(number)) continue
                 val key = PhoneNumber.canonicalKey(number)
                 if (key.isNotEmpty() && !containsKey(key)) put(key, contact.name)
             }
@@ -30,7 +30,7 @@ object CallLogRules {
     fun contactDirectory(contacts: List<PhoneContact>): Map<String, PhoneContact> = buildMap {
         for (contact in contacts) {
             for (number in contact.numbers.ifEmpty { listOf(contact.number) }) {
-                if (number.isBlank()) continue
+                if (!isUsableNumber(number)) continue
                 val key = PhoneNumber.canonicalKey(number)
                 if (key.isNotEmpty() && !containsKey(key)) put(key, contact)
             }
@@ -40,7 +40,7 @@ object CallLogRules {
     /** 按通话记录号码匹配本地联系人；未知号码或无匹配时返回 null。 */
     fun contactOf(entry: CallLogEntry, contacts: Map<String, PhoneContact>): PhoneContact? {
         val raw = entry.number.trim()
-        if (raw.isEmpty() || raw == "-1") return null
+        if (!isUsableNumber(raw)) return null
         val key = PhoneNumber.canonicalKey(raw)
         if (key.isEmpty()) return null
         return contacts[key]
@@ -59,10 +59,12 @@ object CallLogRules {
         return entries.filter { entry ->
             if (missedOnly && entry.type != CallType.MISSED) return@filter false
             if (q.isEmpty()) return@filter true
+            val number = entry.number.trim()
+            val hasNumber = isUsableNumber(number)
             val title = displayTitle(entry, directory)
             title.contains(q, ignoreCase = true) ||
-                entry.number.contains(q, ignoreCase = true) ||
-                (qKey.isNotEmpty() && PhoneNumber.canonicalKey(entry.number).contains(qKey))
+                (hasNumber && number.contains(q, ignoreCase = true)) ||
+                (hasNumber && qKey.isNotEmpty() && PhoneNumber.canonicalKey(number).contains(qKey))
         }
     }
 
@@ -96,11 +98,17 @@ object CallLogRules {
 
     private fun mergeKey(entry: CallLogEntry, zone: ZoneId): String? {
         val raw = entry.number.trim()
-        if (raw.isEmpty() || raw == "-1") return null
+        if (!isUsableNumber(raw)) return null
         val key = PhoneNumber.canonicalKey(raw)
         if (key.isEmpty()) return null
         val date = Instant.ofEpochMilli(entry.dateMillis).atZone(zone).toLocalDate()
         return "$date#$key#${entry.type.name}"
+    }
+
+    /** 系统对未知/私密号码会写入空串或 `-1`，不参与匹配、去重与合并。 */
+    private fun isUsableNumber(raw: String): Boolean {
+        val trimmed = raw.trim()
+        return trimmed.isNotEmpty() && trimmed != "-1"
     }
 
     /** 列表副标题：类型 / 详情 · 共 N 次 · 时间。 */
