@@ -1,5 +1,6 @@
 package com.zenkit.phone.ui
 
+import androidx.lifecycle.SavedStateHandle
 import com.zenkit.phone.data.PermissionGateway
 import com.zenkit.phone.data.PhoneRepository
 import com.zenkit.phone.domain.calllog.CallLogRules
@@ -642,5 +643,129 @@ class PhoneViewModelTest {
     fun notifyEmitsMessageEvent() {
         viewModel.notify("没有可用的拨号应用")
         assertEvents(PhoneEvent.Message("没有可用的拨号应用"))
+    }
+
+    // ---------- 进程重建恢复 ----------
+
+    @Test
+    fun savedStateRestoresTabInputFiltersAndPaginationAcrossRecreation() {
+        permissions.callLog = true
+        permissions.contacts = true
+        repo.callLogs = (1L..600L).map { id ->
+            entry(
+                id = id,
+                number = if (id == 1L) "13800138000" else "139${id.toString().padStart(8, '0')}",
+                type = if (id == 1L) CallType.MISSED else CallType.INCOMING,
+                dateMillis = now - id * 60_000,
+            )
+        }
+        repo.contacts = listOf(
+            PhoneContact(1, "张三", "13800138000"),
+            PhoneContact(2, "李四", "13912345678"),
+        )
+        val handle = SavedStateHandle()
+        val first = PhoneViewModel(
+            repository = repo,
+            permissions = permissions,
+            nowMillis = { now },
+            ioDispatcher = Dispatchers.Unconfined,
+            externalScope = scope,
+            savedState = handle,
+        )
+        first.onResume()
+        first.selectTab(PhoneTab.CONTACTS)
+        first.onDigit('1')
+        first.onDigit('3')
+        first.onCallLogQueryChange("张")
+        first.onMissedOnlyChange(true)
+        first.onContactsQueryChange("ls")
+        first.loadMoreCallLogs()
+        assertEquals(1000, first.state.value.callLogLimit)
+
+        val restored = PhoneViewModel(
+            repository = repo,
+            permissions = permissions,
+            nowMillis = { now },
+            ioDispatcher = Dispatchers.Unconfined,
+            externalScope = scope,
+            savedState = handle,
+        )
+        val beforeResume = restored.state.value
+        assertEquals(PhoneTab.CONTACTS, beforeResume.tab)
+        assertEquals("13", beforeResume.dialInput)
+        assertEquals("张", beforeResume.callLogQuery)
+        assertTrue(beforeResume.missedOnly)
+        assertEquals("ls", beforeResume.contactsQuery)
+        assertEquals(1000, beforeResume.callLogLimit)
+        assertEquals(PermissionUiState.CHECKING, beforeResume.callLogPermission)
+        assertTrue(beforeResume.callLogs.isEmpty())
+
+        restored.onResume()
+        val afterResume = restored.state.value
+        assertEquals(1000, repo.lastLimit)
+        assertEquals(600, afterResume.callLogs.size)
+        assertEquals(1, afterResume.filteredCallCount)
+        assertEquals(listOf("李四"), afterResume.filteredContacts.map { it.name })
+        assertEquals(setOf("张三", "李四"), afterResume.dialMatches.map { it.name }.toSet())
+    }
+
+    @Test
+    fun savedStateFallsBackWhenStoredTabOrLimitIsInvalid() {
+        val handle = SavedStateHandle()
+        handle[PhoneSavedState.TAB] = "UNKNOWN_TAB"
+        handle[PhoneSavedState.CALL_LOG_LIMIT] = -10
+        val restored = PhoneViewModel(
+            repository = repo,
+            permissions = permissions,
+            nowMillis = { now },
+            ioDispatcher = Dispatchers.Unconfined,
+            externalScope = scope,
+            savedState = handle,
+        )
+        val state = restored.state.value
+        assertEquals(PhoneTab.DIALER, state.tab)
+        assertEquals(PhoneRepository.DEFAULT_CALL_LOG_LIMIT, state.callLogLimit)
+        assertEquals("", state.dialInput)
+        assertEquals("", state.callLogQuery)
+        assertFalse(state.missedOnly)
+        assertEquals("", state.contactsQuery)
+    }
+
+    @Test
+    fun pendingCallSurvivesRecreationAndIsConsumedOnce() {
+        permissions.callPhone = false
+        val handle = SavedStateHandle()
+        val first = PhoneViewModel(
+            repository = repo,
+            permissions = permissions,
+            nowMillis = { now },
+            ioDispatcher = Dispatchers.Unconfined,
+            externalScope = scope,
+            savedState = handle,
+        )
+        first.startCall("138 0013 8000")
+        assertEquals("13800138000", handle.get<String>(PhoneSavedState.PENDING_CALL))
+
+        val restored = PhoneViewModel(
+            repository = repo,
+            permissions = permissions,
+            nowMillis = { now },
+            ioDispatcher = Dispatchers.Unconfined,
+            externalScope = scope,
+            savedState = handle,
+        )
+        val restoredEvents = mutableListOf<PhoneEvent>()
+        val job = scope.launch {
+            restored.events.collect { restoredEvents += it }
+        }
+        restored.onCallPermissionResult(granted = true)
+        assertEquals(listOf<PhoneEvent>(PhoneEvent.LaunchDirectCall("13800138000")), restoredEvents)
+        assertNull(handle.get<String>(PhoneSavedState.PENDING_CALL))
+
+        // 再次回调不会重复拨出，重建后也不会残留待拨号码。
+        restored.onCallPermissionResult(granted = true)
+        assertEquals(1, restoredEvents.size)
+        assertNull(handle.get<String>(PhoneSavedState.PENDING_CALL))
+        job.cancel()
     }
 }

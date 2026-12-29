@@ -1,7 +1,9 @@
 package com.zenkit.phone.ui
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -27,7 +29,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -36,6 +38,7 @@ import kotlinx.coroutines.withContext
  *
  * @param externalScope 可注入协程作用域（单测用）；为空时使用 [viewModelScope]。
  * @param ioDispatcher 数据读取所在调度器（单测可注入 Unconfined）。
+ * @param savedState 进程重建恢复页签、拨号输入、筛选与分页上限；单测可不传。
  */
 class PhoneViewModel(
     private val repository: PhoneRepository,
@@ -43,11 +46,12 @@ class PhoneViewModel(
     private val nowMillis: () -> Long = { System.currentTimeMillis() },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val externalScope: CoroutineScope? = null,
+    private val savedState: SavedStateHandle? = null,
 ) : ViewModel() {
 
     private val scope: CoroutineScope get() = externalScope ?: viewModelScope
 
-    private val _state = MutableStateFlow(PhoneUiState())
+    private val _state = MutableStateFlow(restoreState())
     val state: StateFlow<PhoneUiState> = _state.asStateFlow()
 
     private val _events = MutableSharedFlow<PhoneEvent>(extraBufferCapacity = 16)
@@ -55,13 +59,46 @@ class PhoneViewModel(
 
     private var callLogJob: Job? = null
     private var contactsJob: Job? = null
-    private var pendingCall: String? = null
+    private var pendingCall: String? = savedState?.get<String>(PhoneSavedState.PENDING_CALL)
+
+    private fun restoreState(): PhoneUiState {
+        val handle = savedState ?: return PhoneUiState()
+        val tab = handle.get<String>(PhoneSavedState.TAB)
+            ?.let { name -> PhoneTab.entries.firstOrNull { it.name == name } }
+            ?: PhoneTab.DIALER
+        val limit = handle.get<Int>(PhoneSavedState.CALL_LOG_LIMIT)
+            ?.takeIf { it in PhoneRepository.DEFAULT_CALL_LOG_LIMIT..PhoneRepository.MAX_CALL_LOG_LIMIT }
+            ?: PhoneRepository.DEFAULT_CALL_LOG_LIMIT
+        return PhoneUiState(
+            tab = tab,
+            dialInput = handle.get<String>(PhoneSavedState.DIAL_INPUT).orEmpty(),
+            callLogQuery = handle.get<String>(PhoneSavedState.CALL_LOG_QUERY).orEmpty(),
+            missedOnly = handle.get<Boolean>(PhoneSavedState.MISSED_ONLY) ?: false,
+            contactsQuery = handle.get<String>(PhoneSavedState.CONTACTS_QUERY).orEmpty(),
+            callLogLimit = limit,
+        )
+    }
+
+    private fun updateState(transform: (PhoneUiState) -> PhoneUiState) {
+        val next = _state.updateAndGet(transform)
+        persistState(next)
+    }
+
+    private fun persistState(state: PhoneUiState) {
+        val handle = savedState ?: return
+        handle[PhoneSavedState.TAB] = state.tab.name
+        handle[PhoneSavedState.DIAL_INPUT] = state.dialInput
+        handle[PhoneSavedState.CALL_LOG_QUERY] = state.callLogQuery
+        handle[PhoneSavedState.MISSED_ONLY] = state.missedOnly
+        handle[PhoneSavedState.CONTACTS_QUERY] = state.contactsQuery
+        handle[PhoneSavedState.CALL_LOG_LIMIT] = state.callLogLimit
+    }
 
     /** 每次回到前台调用：同步权限状态，已授权时刷新通话记录与联系人。 */
     fun onResume() {
         val callLogGranted = permissions.hasCallLog()
         val contactsGranted = permissions.hasContacts()
-        _state.update {
+        updateState {
             it.copy(
                 callLogPermission = permissionState(callLogGranted, PhonePermissions.READ_CALL_LOG),
                 contactsPermission = permissionState(contactsGranted, PhonePermissions.READ_CONTACTS),
@@ -71,7 +108,7 @@ class PhoneViewModel(
             loadCallLogs()
         } else {
             callLogJob?.cancel()
-            _state.update {
+            updateState {
                 it.copy(
                     callLogs = emptyList(),
                     callLogSections = emptyList(),
@@ -86,7 +123,7 @@ class PhoneViewModel(
             loadContacts()
         } else {
             contactsJob?.cancel()
-            _state.update {
+            updateState {
                 it.copy(
                     contacts = emptyList(),
                     filteredContacts = emptyList(),
@@ -102,7 +139,7 @@ class PhoneViewModel(
     // ---------- 导航与拨号输入 ----------
 
     fun selectTab(tab: PhoneTab) {
-        _state.update { it.copy(tab = tab) }
+        updateState { it.copy(tab = tab) }
     }
 
     fun onDigit(digit: Char) {
@@ -128,7 +165,7 @@ class PhoneViewModel(
     }
 
     private fun updateDialInput(value: String) {
-        _state.update {
+        updateState {
             it.copy(
                 dialInput = value,
                 dialMatches = DialMatcher.match(it.contacts, value),
@@ -139,15 +176,15 @@ class PhoneViewModel(
     // ---------- 通话记录 ----------
 
     fun onCallLogQueryChange(query: String) {
-        _state.update { it.copy(callLogQuery = query).rebuildCallLog() }
+        updateState { it.copy(callLogQuery = query).rebuildCallLog() }
     }
 
     fun onMissedOnlyChange(missedOnly: Boolean) {
-        _state.update { it.copy(missedOnly = missedOnly).rebuildCallLog() }
+        updateState { it.copy(missedOnly = missedOnly).rebuildCallLog() }
     }
 
     fun clearCallLogFilters() {
-        _state.update { it.copy(callLogQuery = "", missedOnly = false).rebuildCallLog() }
+        updateState { it.copy(callLogQuery = "", missedOnly = false).rebuildCallLog() }
     }
 
     fun retryCallLogs() {
@@ -163,11 +200,11 @@ class PhoneViewModel(
             PhoneRepository.MAX_CALL_LOG_LIMIT,
         )
         callLogJob?.cancel()
-        _state.update { it.copy(callLogLoading = true, callLogError = null) }
+        updateState { it.copy(callLogLoading = true, callLogError = null) }
         callLogJob = scope.launch {
             val result = io { repository.loadCallLogs(nextLimit) }
             result.onSuccess { entries ->
-                _state.update {
+                updateState {
                     it.copy(
                         callLogs = entries,
                         callLogLimit = nextLimit,
@@ -178,14 +215,14 @@ class PhoneViewModel(
                 }
             }.onFailure { error ->
                 if (error is SecurityException) {
-                    _state.update {
+                    updateState {
                         it.copy(
                             callLogLoading = false,
                             callLogPermission = PermissionUiState.DENIED,
                         )
                     }
                 } else {
-                    _state.update { it.copy(callLogLoading = false) }
+                    updateState { it.copy(callLogLoading = false) }
                     notify("加载更多通话记录失败，请稍后重试")
                 }
             }
@@ -196,11 +233,11 @@ class PhoneViewModel(
         callLogJob?.cancel()
         val limit = _state.value.callLogLimit
         val showLoading = !_state.value.callLogLoaded
-        _state.update { it.copy(callLogLoading = showLoading, callLogError = null) }
+        updateState { it.copy(callLogLoading = showLoading, callLogError = null) }
         callLogJob = scope.launch {
             val result = io { repository.loadCallLogs(limit) }
             result.onSuccess { entries ->
-                _state.update {
+                updateState {
                     it.copy(
                         callLogs = entries,
                         callLogLoaded = true,
@@ -210,14 +247,14 @@ class PhoneViewModel(
                 }
             }.onFailure { error ->
                 if (error is SecurityException) {
-                    _state.update {
+                    updateState {
                         it.copy(
                             callLogLoading = false,
                             callLogPermission = PermissionUiState.DENIED,
                         )
                     }
                 } else {
-                    _state.update {
+                    updateState {
                         it.copy(
                             callLogLoading = false,
                             callLogError = if (it.callLogs.isEmpty()) "读取通话记录失败，请稍后重试" else it.callLogError,
@@ -231,7 +268,7 @@ class PhoneViewModel(
     // ---------- 联系人 ----------
 
     fun onContactsQueryChange(query: String) {
-        _state.update {
+        updateState {
             it.copy(
                 contactsQuery = query,
                 filteredContacts = ContactSearch.filter(it.contacts, query),
@@ -250,11 +287,11 @@ class PhoneViewModel(
     private fun loadContacts() {
         contactsJob?.cancel()
         val showLoading = !_state.value.contactsLoaded
-        _state.update { it.copy(contactsLoading = showLoading, contactsError = null) }
+        updateState { it.copy(contactsLoading = showLoading, contactsError = null) }
         contactsJob = scope.launch {
             val result = io { repository.loadContacts() }
             result.onSuccess { list ->
-                _state.update { st ->
+                updateState { st ->
                     val contacts = ContactSearch.sort(list)
                     st.copy(
                         contacts = contacts,
@@ -267,14 +304,14 @@ class PhoneViewModel(
                 }
             }.onFailure { error ->
                 if (error is SecurityException) {
-                    _state.update {
+                    updateState {
                         it.copy(
                             contactsLoading = false,
                             contactsPermission = PermissionUiState.DENIED,
                         )
                     }
                 } else {
-                    _state.update {
+                    updateState {
                         it.copy(
                             contactsLoading = false,
                             contactsError = if (it.contacts.isEmpty()) "读取联系人失败，请稍后重试" else it.contactsError,
@@ -300,13 +337,13 @@ class PhoneViewModel(
         permissions.markRequested(permission)
         when (permission) {
             PhonePermissions.READ_CALL_LOG -> {
-                _state.update {
+                updateState {
                     it.copy(callLogPermission = if (granted) PermissionUiState.GRANTED else PermissionUiState.DENIED)
                 }
                 if (granted) loadCallLogs()
             }
             PhonePermissions.READ_CONTACTS -> {
-                _state.update {
+                updateState {
                     it.copy(contactsPermission = if (granted) PermissionUiState.GRANTED else PermissionUiState.DENIED)
                 }
                 if (granted) loadContacts()
@@ -338,6 +375,7 @@ class PhoneViewModel(
             }
         } else {
             pendingCall = target
+            savedState?.set(PhoneSavedState.PENDING_CALL, target)
             _events.tryEmit(PhoneEvent.RequestPermission(PhonePermissions.CALL_PHONE))
         }
     }
@@ -347,6 +385,7 @@ class PhoneViewModel(
         permissions.markRequested(PhonePermissions.CALL_PHONE)
         val target = pendingCall ?: return
         pendingCall = null
+        savedState?.remove<String>(PhoneSavedState.PENDING_CALL)
         when (val plan = CallCoordinator.afterPermission(target, granted)) {
             is CallPlan.Direct -> _events.tryEmit(PhoneEvent.LaunchDirectCall(plan.number))
             is CallPlan.Dial -> _events.tryEmit(PhoneEvent.LaunchDial(plan.number))
@@ -395,7 +434,11 @@ class PhoneViewModel(
         fun factory(repository: PhoneRepository, permissions: PermissionGateway): ViewModelProvider.Factory =
             viewModelFactory {
                 initializer {
-                    PhoneViewModel(repository, permissions)
+                    PhoneViewModel(
+                        repository = repository,
+                        permissions = permissions,
+                        savedState = createSavedStateHandle(),
+                    )
                 }
             }
     }

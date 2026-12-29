@@ -62,3 +62,14 @@ sealed interface PhoneEvent {
     data class LaunchDirectCall(val number: String) : PhoneEvent
     data class LaunchDial(val number: String) : PhoneEvent
 }
+
+/** 进程重建时保存的轻量界面状态键（页签、拨号输入、筛选与分页上限）。 */
+internal object PhoneSavedState {
+    const val TAB = "phone.tab"
+    const val DIAL_INPUT = "phone.dialInput"
+    const val CALL_LOG_QUERY = "phone.callLogQuery"
+    const val MISSED_ONLY = "phone.missedOnly"
+    const val CONTACTS_QUERY = "phone.contactsQuery"
+    const val CALL_LOG_LIMIT = "phone.callLogLimit"
+    const val PENDING_CALL = "phone.pendingCall"
+}
