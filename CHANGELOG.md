@@ -31,7 +31,7 @@ The format is based on Keep a Changelog.
 
 ### 验证
 
-- 单元测试 122 个全部通过（新增 10 个：外部接听等类型与联系人目录、未知号码 `-1` 过滤与合并边界、进程重建状态恢复 / 非法值回落 / 待拨号码单次消费等）；`:app:assembleDebug` 通过，`app/build/outputs/apk/debug/app-debug.apk` 大小 10,896,028 字节（约 10.4 MB）；未在真机 / 模拟器上实测。
+- 单元测试 122 个全部通过（新增 10 个：外部接听等类型与联系人目录、未知号码 `-1` 过滤与合并边界、进程重建状态恢复 / 非法值回落 / 待拨号码单次消费等）；`:app:assembleDebug` 通过，`app/build/outputs/apk/debug/app-debug.apk` 大小 10,816,647 字节（约 10.3 MB）；未在真机 / 模拟器上实测。
 
 ## [0.0.1] - 2026-12-29
 
