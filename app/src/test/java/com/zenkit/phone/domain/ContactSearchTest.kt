@@ -53,6 +53,14 @@ class ContactSearchTest {
     }
 
     @Test
+    fun searchByPinyinIgnoresWhitespaceInQuery() {
+        assertEquals(listOf("张三"), ContactSearch.filter(contacts, "zhang san").map { it.name })
+        assertEquals(listOf("张三"), ContactSearch.filter(contacts, "Zhang San").map { it.name })
+        assertEquals(listOf("张三"), ContactSearch.filter(contacts, "z s").map { it.name })
+        assertEquals(listOf("李四"), ContactSearch.filter(contacts, " l i s i ").map { it.name })
+    }
+
+    @Test
     fun searchByNumberFragment() {
         assertEquals(listOf("张三"), ContactSearch.filter(contacts, "138").map { it.name })
         assertEquals(listOf("张三"), ContactSearch.filter(contacts, "0013").map { it.name })

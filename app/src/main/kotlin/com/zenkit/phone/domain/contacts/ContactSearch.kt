@@ -10,9 +10,11 @@ object ContactSearch {
     fun filter(contacts: List<PhoneContact>, query: String): List<PhoneContact> {
         val q = query.trim()
         if (q.isEmpty()) return sort(contacts)
-        val upper = q.uppercase()
-        val lower = q.lowercase()
-        val hasLetters = q.any { it in 'A'..'Z' || it in 'a'..'z' }
+        // 拼音查询允许带空格（如「zhang san」「z s」），比对时去掉空白。
+        val pinyinQuery = q.filterNot { it.isWhitespace() }
+        val upper = pinyinQuery.uppercase()
+        val lower = pinyinQuery.lowercase()
+        val hasLetters = upper.any { it in 'A'..'Z' }
         val qDigits = q.filter { it.isDigit() }
         val qKey = if (qDigits.isEmpty()) "" else PhoneNumber.canonicalKey(q)
         return sort(
