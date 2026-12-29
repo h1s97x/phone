@@ -366,6 +366,7 @@ private fun typeIconColors(type: CallType, palette: PhonePalette): Pair<Color, C
         CallType.OUTGOING -> palette.surfaceAlt to palette.muted
         CallType.MISSED, CallType.REJECTED -> palette.dangerSoft to palette.danger
         CallType.BLOCKED, CallType.UNKNOWN -> palette.surfaceAlt to palette.muted
+        CallType.ANSWERED_EXTERNALLY -> palette.accentSoft to palette.onAccentSoft
         CallType.VOICEMAIL -> palette.accentSoft to palette.onAccentSoft
     }
 }
@@ -376,6 +377,7 @@ private fun typeIcon(type: CallType): PhoneIconKind = when (type) {
     CallType.MISSED -> PhoneIconKind.Missed
     CallType.REJECTED -> PhoneIconKind.Rejected
     CallType.BLOCKED -> PhoneIconKind.Blocked
+    CallType.ANSWERED_EXTERNALLY -> PhoneIconKind.AnsweredElsewhere
     CallType.VOICEMAIL -> PhoneIconKind.Voicemail
     CallType.UNKNOWN -> PhoneIconKind.Call
 }

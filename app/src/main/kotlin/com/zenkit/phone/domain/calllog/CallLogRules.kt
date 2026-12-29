@@ -84,7 +84,10 @@ object CallLogRules {
     /** 列表副标题：类型 / 详情 · 共 N 次 · 时间。 */
     fun subtitle(entry: CallLogEntry, zone: ZoneId = ZoneId.systemDefault()): String {
         val parts = ArrayList<String>(4)
-        if (entry.type == CallType.INCOMING || entry.type == CallType.OUTGOING) {
+        if (entry.type == CallType.INCOMING ||
+            entry.type == CallType.OUTGOING ||
+            entry.type == CallType.ANSWERED_EXTERNALLY
+        ) {
             parts.add(typeLabel(entry.type))
         }
         parts.add(detailText(entry))
@@ -149,6 +152,7 @@ object CallLogRules {
         CallType.MISSED -> "未接"
         CallType.REJECTED -> "已拒接"
         CallType.BLOCKED -> "已拦截"
+        CallType.ANSWERED_EXTERNALLY -> "外部接听"
         CallType.VOICEMAIL -> "语音信箱"
         CallType.UNKNOWN -> "通话"
     }
@@ -158,6 +162,7 @@ object CallLogRules {
         CallType.MISSED -> "未接来电"
         CallType.REJECTED -> "已拒接"
         CallType.BLOCKED -> "已拦截"
+        CallType.ANSWERED_EXTERNALLY -> "外部接听"
         CallType.VOICEMAIL -> "语音信箱"
         else -> if (entry.durationSeconds > 0) "通话 ${durationText(entry.durationSeconds)}" else "未接通"
     }

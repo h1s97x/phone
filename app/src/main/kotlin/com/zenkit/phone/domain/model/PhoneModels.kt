@@ -14,13 +14,14 @@ enum class CallType {
     MISSED,
     REJECTED,
     BLOCKED,
+    ANSWERED_EXTERNALLY,
     VOICEMAIL,
     UNKNOWN,
 }
 
 /**
  * 一条系统通话记录。
- * [repeatCount] 仅在合并视图中有意义：连续相同号码、相同类型的记录合并为一条后记录重复次数，
+ * [repeatCount] 仅在合并视图中有意义：同一天相同号码、相同类型的记录合并为一条后记录重复次数，
  * 原始系统记录恒为 1。
  */
 data class CallLogEntry(

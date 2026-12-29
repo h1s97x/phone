@@ -23,6 +23,7 @@ object CallLogAssembler {
         4 -> CallType.VOICEMAIL
         5 -> CallType.REJECTED
         6 -> CallType.BLOCKED
+        7 -> CallType.ANSWERED_EXTERNALLY
         else -> CallType.UNKNOWN
     }
 

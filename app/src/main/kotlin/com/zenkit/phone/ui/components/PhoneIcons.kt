@@ -4,7 +4,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -31,6 +33,7 @@ enum class PhoneIconKind {
     Missed,
     Rejected,
     Blocked,
+    AnsweredElsewhere,
     Voicemail,
     Check,
     Settings,
@@ -173,6 +176,17 @@ fun AppIcon(
             PhoneIconKind.Blocked -> {
                 drawCircle(color = tint, radius = 8f * scale, center = pt(12f, 12f), style = lineStyle)
                 line(7.6f, 12f, 16.4f, 12f)
+            }
+
+            PhoneIconKind.AnsweredElsewhere -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = pt(6.5f, 3.8f),
+                    size = Size(11f * scale, 16.4f * scale),
+                    cornerRadius = CornerRadius(2f * scale, 2f * scale),
+                    style = lineStyle,
+                )
+                polyline(9.4f, 12f, 11.2f, 13.8f, 14.8f, 10f)
             }
 
             PhoneIconKind.Voicemail -> {

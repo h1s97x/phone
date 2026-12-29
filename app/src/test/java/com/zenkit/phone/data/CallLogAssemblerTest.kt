@@ -16,8 +16,9 @@ class CallLogAssemblerTest {
         assertEquals(CallType.VOICEMAIL, CallLogAssembler.typeOf(4))
         assertEquals(CallType.REJECTED, CallLogAssembler.typeOf(5))
         assertEquals(CallType.BLOCKED, CallLogAssembler.typeOf(6))
+        assertEquals(CallType.ANSWERED_EXTERNALLY, CallLogAssembler.typeOf(7))
         assertEquals(CallType.UNKNOWN, CallLogAssembler.typeOf(0))
-        assertEquals(CallType.UNKNOWN, CallLogAssembler.typeOf(7))
+        assertEquals(CallType.UNKNOWN, CallLogAssembler.typeOf(8))
         assertEquals(CallType.UNKNOWN, CallLogAssembler.typeOf(-1))
     }
 

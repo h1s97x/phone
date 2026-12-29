@@ -254,6 +254,7 @@ class CallLogRulesTest {
         assertEquals("未接", CallLogRules.typeLabel(CallType.MISSED))
         assertEquals("已拒接", CallLogRules.typeLabel(CallType.REJECTED))
         assertEquals("已拦截", CallLogRules.typeLabel(CallType.BLOCKED))
+        assertEquals("外部接听", CallLogRules.typeLabel(CallType.ANSWERED_EXTERNALLY))
         assertEquals("语音信箱", CallLogRules.typeLabel(CallType.VOICEMAIL))
         assertEquals("通话", CallLogRules.typeLabel(CallType.UNKNOWN))
 
@@ -264,6 +265,13 @@ class CallLogRulesTest {
         assertEquals("通话 1分20秒", CallLogRules.detailText(entry(5, "10000", type = CallType.INCOMING, durationSeconds = 80)))
         assertEquals("未接通", CallLogRules.detailText(entry(6, "10000", type = CallType.OUTGOING, durationSeconds = 0)))
         assertEquals("通话 5秒", CallLogRules.detailText(entry(7, "10000", type = CallType.UNKNOWN, durationSeconds = 5)))
+        assertEquals("通话 12秒", CallLogRules.detailText(entry(8, "10000", type = CallType.ANSWERED_EXTERNALLY, durationSeconds = 12)))
+    }
+
+    @Test
+    fun answeredExternallySubtitleShowsTypePrefix() {
+        val base = entry(1, "13800138000", type = CallType.ANSWERED_EXTERNALLY, dateMillis = millis(2026, 12, 28, 14, 22), durationSeconds = 40)
+        assertEquals("外部接听 · 通话 40秒 · 14:22", CallLogRules.subtitle(base, zone))
     }
 
     @Test
