@@ -78,6 +78,7 @@ class PhoneViewModel(
                     callLogLoaded = false,
                     callLogLoading = false,
                     callLogError = null,
+                    callLogLimit = PhoneRepository.DEFAULT_CALL_LOG_LIMIT,
                 )
             }
         }
@@ -153,12 +154,51 @@ class PhoneViewModel(
         if (permissions.hasCallLog()) loadCallLogs()
     }
 
+    /** 加载更多通话记录：每次在上限基础上增加一页，最高到 [PhoneRepository.MAX_CALL_LOG_LIMIT]。 */
+    fun loadMoreCallLogs() {
+        val current = _state.value
+        if (current.callLogLoading || !current.callLogCanLoadMore || !permissions.hasCallLog()) return
+        val nextLimit = minOf(
+            current.callLogLimit + PhoneRepository.DEFAULT_CALL_LOG_LIMIT,
+            PhoneRepository.MAX_CALL_LOG_LIMIT,
+        )
+        callLogJob?.cancel()
+        _state.update { it.copy(callLogLoading = true, callLogError = null) }
+        callLogJob = scope.launch {
+            val result = io { repository.loadCallLogs(nextLimit) }
+            result.onSuccess { entries ->
+                _state.update {
+                    it.copy(
+                        callLogs = entries,
+                        callLogLimit = nextLimit,
+                        callLogLoaded = true,
+                        callLogLoading = false,
+                        callLogError = null,
+                    ).rebuildCallLog()
+                }
+            }.onFailure { error ->
+                if (error is SecurityException) {
+                    _state.update {
+                        it.copy(
+                            callLogLoading = false,
+                            callLogPermission = PermissionUiState.DENIED,
+                        )
+                    }
+                } else {
+                    _state.update { it.copy(callLogLoading = false) }
+                    notify("加载更多通话记录失败，请稍后重试")
+                }
+            }
+        }
+    }
+
     private fun loadCallLogs() {
         callLogJob?.cancel()
+        val limit = _state.value.callLogLimit
         val showLoading = !_state.value.callLogLoaded
         _state.update { it.copy(callLogLoading = showLoading, callLogError = null) }
         callLogJob = scope.launch {
-            val result = io { repository.loadCallLogs() }
+            val result = io { repository.loadCallLogs(limit) }
             result.onSuccess { entries ->
                 _state.update {
                     it.copy(

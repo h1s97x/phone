@@ -9,7 +9,10 @@ interface PhoneRepository {
     fun loadContacts(): List<PhoneContact>
 
     companion object {
-        /** 一次最多读取的记录条数，避免超大通话记录占用过多内存。 */
+        /** 首次读取的记录条数，避免超大通话记录一次性占用过多内存。 */
         const val DEFAULT_CALL_LOG_LIMIT = 500
+
+        /** 点击「加载更多」后允许读取的最大记录条数。 */
+        const val MAX_CALL_LOG_LIMIT = 5000
     }
 }

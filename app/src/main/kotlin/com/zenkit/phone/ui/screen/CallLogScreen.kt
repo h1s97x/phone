@@ -256,6 +256,24 @@ fun CallLogScreen(
                                         }
                                     }
                                 }
+                                if (state.callLogCanLoadMore) {
+                                    item(key = "calllog-load-more") {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 10.dp, bottom = 4.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            PillButton(
+                                                label = if (state.callLogLoading) "加载中…" else "加载更多",
+                                                primary = false,
+                                                icon = PhoneIconKind.Recents,
+                                                enabled = !state.callLogLoading,
+                                                onClick = viewModel::loadMoreCallLogs,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

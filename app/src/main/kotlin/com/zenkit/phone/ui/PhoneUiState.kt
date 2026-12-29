@@ -1,5 +1,6 @@
 package com.zenkit.phone.ui
 
+import com.zenkit.phone.data.PhoneRepository
 import com.zenkit.phone.domain.model.CallLogEntry
 import com.zenkit.phone.domain.model.CallLogSection
 import com.zenkit.phone.domain.model.CallType
@@ -35,6 +36,7 @@ data class PhoneUiState(
     val callLogLoading: Boolean = false,
     val callLogLoaded: Boolean = false,
     val callLogError: String? = null,
+    val callLogLimit: Int = PhoneRepository.DEFAULT_CALL_LOG_LIMIT,
     val callLogQuery: String = "",
     val missedOnly: Boolean = false,
     val contactsPermission: PermissionUiState = PermissionUiState.CHECKING,
@@ -48,6 +50,10 @@ data class PhoneUiState(
     val filteredCallCount: Int get() = callLogSections.sumOf { it.entries.size }
     val missedCount: Int get() = callLogs.count { it.type == CallType.MISSED }
     val callLogFiltersActive: Boolean get() = callLogQuery.isNotBlank() || missedOnly
+
+    /** 已加载条数达到当前上限且未触及最大上限时，允许继续加载更多。 */
+    val callLogCanLoadMore: Boolean
+        get() = callLogLoaded && callLogs.size >= callLogLimit && callLogLimit < PhoneRepository.MAX_CALL_LOG_LIMIT
 }
 
 sealed interface PhoneEvent {

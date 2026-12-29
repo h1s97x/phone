@@ -36,7 +36,7 @@ class PhoneViewModelTest {
             callLogLoads++
             lastLimit = limit
             callLogError?.let { throw it }
-            return callLogs
+            return callLogs.take(limit)
         }
 
         override fun loadContacts(): List<PhoneContact> {
@@ -177,6 +177,54 @@ class PhoneViewModelTest {
         assertEquals(listOf("张三"), state.filteredContacts.map { it.name })
         assertTrue(state.contactsLoaded)
         assertFalse(state.contactsLoading)
+    }
+
+    @Test
+    fun loadMoreIncreasesLimitAndStopsWhenAllLoaded() {
+        permissions.callLog = true
+        repo.callLogs = (1L..600L).map { id ->
+            entry(id, "13800138${(id % 1000).toString().padStart(3, '0')}", dateMillis = now - id * 60_000)
+        }
+        viewModel.onResume()
+
+        var state = viewModel.state.value
+        assertEquals(PhoneRepository.DEFAULT_CALL_LOG_LIMIT, repo.lastLimit)
+        assertEquals(500, state.callLogs.size)
+        assertEquals(PhoneRepository.DEFAULT_CALL_LOG_LIMIT, state.callLogLimit)
+        assertTrue(state.callLogCanLoadMore)
+
+        viewModel.loadMoreCallLogs()
+        state = viewModel.state.value
+        assertEquals(1000, repo.lastLimit)
+        assertEquals(1000, state.callLogLimit)
+        assertEquals(600, state.callLogs.size)
+        assertFalse(state.callLogCanLoadMore)
+        assertFalse(state.callLogLoading)
+        assertEquals(2, repo.callLogLoads)
+
+        // 已加载完全部记录后再次调用不会重复请求。
+        viewModel.loadMoreCallLogs()
+        assertEquals(2, repo.callLogLoads)
+    }
+
+    @Test
+    fun loadMoreFailureKeepsExistingLogsAndNotifies() {
+        permissions.callLog = true
+        repo.callLogs = (1L..500L).map { id ->
+            entry(id, "13800138${(id % 1000).toString().padStart(3, '0')}", dateMillis = now - id * 60_000)
+        }
+        viewModel.onResume()
+        assertTrue(viewModel.state.value.callLogCanLoadMore)
+
+        repo.callLogError = IllegalStateException("boom")
+        viewModel.loadMoreCallLogs()
+
+        val state = viewModel.state.value
+        assertEquals(500, state.callLogs.size)
+        assertEquals(PhoneRepository.DEFAULT_CALL_LOG_LIMIT, state.callLogLimit)
+        assertFalse(state.callLogLoading)
+        assertTrue(state.callLogCanLoadMore)
+        assertEvents(PhoneEvent.Message("加载更多通话记录失败，请稍后重试"))
     }
 
     @Test
