@@ -124,4 +124,25 @@ class ContactAssemblerTest {
     fun assembleEmptyReturnsEmpty() {
         assertTrue(ContactAssembler.assemble(emptyList()).isEmpty())
     }
+
+    @Test
+    fun assemblePreservesFirstAppearanceOrderOfContacts() {
+        val rows = listOf(
+            RawPhoneRow(2, "李四", "13912345678", isPrimary = false),
+            RawPhoneRow(1, "张三", "13800138000", isPrimary = false),
+            RawPhoneRow(2, "李四", "010-12345678", isPrimary = false),
+        )
+        assertEquals(listOf(2L, 1L), ContactAssembler.assemble(rows).map { it.id })
+    }
+
+    @Test
+    fun assembleKeepsFirstPrimaryRowWhenMultipleRowsMarkedPrimary() {
+        val rows = listOf(
+            RawPhoneRow(1, "张三", "13800138000", isPrimary = true),
+            RawPhoneRow(1, "张三", "13900000000", isPrimary = true),
+        )
+        val contact = ContactAssembler.assemble(rows).single()
+        assertEquals("13800138000", contact.number)
+        assertEquals(listOf("13800138000", "13900000000"), contact.numbers)
+    }
 }

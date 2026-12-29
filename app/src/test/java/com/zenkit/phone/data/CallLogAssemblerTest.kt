@@ -53,4 +53,14 @@ class CallLogAssemblerTest {
     fun assembleEmptyReturnsEmpty() {
         assertTrue(CallLogAssembler.assemble(emptyList()).isEmpty())
     }
+
+    @Test
+    fun assembleKeepsInputOrderForEqualTimestamps() {
+        val rows = listOf(
+            RawCallLogRow(1, "10086", null, 1, 5_000, 0),
+            RawCallLogRow(2, "10010", null, 2, 5_000, 0),
+            RawCallLogRow(3, "10000", null, 3, 5_000, 0),
+        )
+        assertEquals(listOf(1L, 2L, 3L), CallLogAssembler.assemble(rows).map { it.id })
+    }
 }

@@ -91,6 +91,20 @@ class DialMatcherTest {
     fun limitCapsResultSize() {
         assertEquals(1, DialMatcher.match(contacts, "1", limit = 1).size)
         assertTrue(DialMatcher.match(contacts, "1", limit = 0).isEmpty())
+        assertTrue(DialMatcher.match(contacts, "1", limit = -3).isEmpty())
+    }
+
+    @Test
+    fun contactMatchingNumberAndT9AppearsOnlyOnce() {
+        val list = listOf(PhoneContact(1, "张三", "13970000000"))
+        assertEquals(listOf("张三"), DialMatcher.match(list, "97").map { it.name })
+    }
+
+    @Test
+    fun matchIgnoresSurroundingAndInternalSeparators() {
+        assertEquals(listOf("张三"), DialMatcher.match(contacts, " 138 ").map { it.name })
+        assertEquals(listOf("张三"), DialMatcher.match(contacts, "138 0013").map { it.name })
+        assertEquals(listOf("张三"), DialMatcher.match(contacts, "138-0013-8000").map { it.name })
     }
 
     @Test

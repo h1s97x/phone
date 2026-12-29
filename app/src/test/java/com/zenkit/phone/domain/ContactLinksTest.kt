@@ -32,4 +32,16 @@ class ContactLinksTest {
             ContactLinks.customUri(7, "abc def&x"),
         )
     }
+
+    @Test
+    fun customUriEncodesReservedCharactersAndUnicode() {
+        assertEquals(
+            "zenkitcontact://contact/a%2Fb%3Fc%3Dd%23e%25f?id=9",
+            ContactLinks.customUri(9, "a/b?c=d#e%f"),
+        )
+        assertEquals(
+            "zenkitcontact://contact/%E5%BC%A0%20%E4%B8%89?id=3",
+            ContactLinks.customUri(3, "张 三"),
+        )
+    }
 }

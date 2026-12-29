@@ -768,4 +768,92 @@ class PhoneViewModelTest {
         assertNull(handle.get<String>(PhoneSavedState.PENDING_CALL))
         job.cancel()
     }
+
+    @Test
+    fun loadMoreSecurityExceptionMarksCallLogPermissionDenied() {
+        permissions.callLog = true
+        repo.callLogs = (1L..500L).map { id ->
+            entry(id, "13800138${(id % 1000).toString().padStart(3, '0')}", dateMillis = now - id * 60_000)
+        }
+        viewModel.onResume()
+        assertTrue(viewModel.state.value.callLogCanLoadMore)
+
+        repo.callLogError = SecurityException("revoked")
+        viewModel.loadMoreCallLogs()
+
+        val state = viewModel.state.value
+        assertEquals(PermissionUiState.DENIED, state.callLogPermission)
+        assertFalse(state.callLogLoading)
+        assertEquals(500, state.callLogs.size)
+        assertEquals(PhoneRepository.DEFAULT_CALL_LOG_LIMIT, state.callLogLimit)
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun resumeAfterRevokeResetsPaginationLimitAndStopsLoadMore() {
+        permissions.callLog = true
+        repo.callLogs = (1L..600L).map { id ->
+            entry(id, "13800138${(id % 1000).toString().padStart(3, '0')}", dateMillis = now - id * 60_000)
+        }
+        viewModel.onResume()
+        viewModel.loadMoreCallLogs()
+        assertEquals(1000, viewModel.state.value.callLogLimit)
+        val loadsBeforeRevoke = repo.callLogLoads
+
+        permissions.callLog = false
+        permissions.requested += PhonePermissions.READ_CALL_LOG
+        viewModel.onResume()
+
+        val state = viewModel.state.value
+        assertEquals(PermissionUiState.DENIED, state.callLogPermission)
+        assertEquals(PhoneRepository.DEFAULT_CALL_LOG_LIMIT, state.callLogLimit)
+        assertFalse(state.callLogCanLoadMore)
+        viewModel.loadMoreCallLogs()
+        assertEquals(loadsBeforeRevoke, repo.callLogLoads)
+    }
+
+    @Test
+    fun retryFailureKeepsExistingDataAndLoadedState() {
+        permissions.callLog = true
+        permissions.contacts = true
+        repo.callLogs = listOf(entry(1, "13800138000"))
+        repo.contacts = listOf(PhoneContact(1, "张三", "13800138000"))
+        viewModel.onResume()
+
+        repo.callLogError = IllegalStateException("boom")
+        repo.contactsError = IllegalStateException("boom")
+        viewModel.retryCallLogs()
+        viewModel.retryContacts()
+
+        val state = viewModel.state.value
+        assertEquals(1, state.callLogs.size)
+        assertEquals(1, state.contacts.size)
+        assertTrue(state.callLogLoaded)
+        assertTrue(state.contactsLoaded)
+        assertNull(state.callLogError)
+        assertNull(state.contactsError)
+        assertFalse(state.callLogLoading)
+        assertFalse(state.contactsLoading)
+    }
+
+    @Test
+    fun contactsQueryAndDialMatchesApplyAfterDeferredLoad() {
+        repo.contacts = listOf(
+            PhoneContact(1, "张三", "13800138000"),
+            PhoneContact(2, "李四", "13912345678"),
+        )
+        viewModel.onContactsQueryChange("ls")
+        viewModel.onDigit('1')
+        assertTrue(viewModel.state.value.filteredContacts.isEmpty())
+        assertTrue(viewModel.state.value.dialMatches.isEmpty())
+
+        permissions.contacts = true
+        viewModel.onResume()
+
+        val state = viewModel.state.value
+        assertEquals(listOf("李四"), state.filteredContacts.map { it.name })
+        assertEquals(setOf("张三", "李四"), state.dialMatches.map { it.name }.toSet())
+        assertEquals("ls", state.contactsQuery)
+        assertEquals("1", state.dialInput)
+    }
 }

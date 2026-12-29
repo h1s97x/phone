@@ -47,7 +47,7 @@ class PhoneNumberTest {
     fun canonicalKeyStripsPartialChinaPrefixOnlyWithLeadingPlus() {
         assertEquals("138", PhoneNumber.canonicalKey("+86 138"))
         assertEquals("1", PhoneNumber.canonicalKey("+86 1"))
-        assertEquals("138", PhoneNumber.canonicalKey("+8613800138000"))
+        assertEquals("13800138000", PhoneNumber.canonicalKey("+8613800138000"))
         assertEquals("86", PhoneNumber.canonicalKey("+86"))
         assertEquals("86", PhoneNumber.canonicalKey("86"))
         assertEquals("861", PhoneNumber.canonicalKey("861"))
@@ -63,6 +63,13 @@ class PhoneNumberTest {
         assertEquals("021 1234 5678", PhoneNumber.format("021-12345678"))
         assertEquals("0755 123 4567", PhoneNumber.format("0755-1234567"))
         assertEquals("+14155550100", PhoneNumber.format("+1 415-555-0100"))
+    }
+
+    @Test
+    fun formatHandlesEightDigitAreaSubscriberAndCountryPrefixedLandline() {
+        assertEquals("0755 1234 5678", PhoneNumber.format("0755-12345678"))
+        assertEquals("010 123 4567", PhoneNumber.format("010-1234567"))
+        assertEquals("+86 010 1234 5678", PhoneNumber.format("+86 010 1234 5678"))
     }
 
     @Test
@@ -82,6 +89,9 @@ class PhoneNumberTest {
         assertEquals("138 0013", PhoneNumber.formatDialInput("1380013"))
         assertEquals("138 0013 8000", PhoneNumber.formatDialInput("13800138000"))
         assertEquals("138001380001234", PhoneNumber.formatDialInput("138001380001234"))
+        assertEquals("+86 138", PhoneNumber.formatDialInput("+86138"))
+        assertEquals("+86 13", PhoneNumber.formatDialInput("+8613"))
+        assertEquals("138 001", PhoneNumber.formatDialInput("138001"))
     }
 
     @Test
@@ -123,6 +133,7 @@ class PhoneNumberTest {
         assertTrue(PhoneNumber.isStandardLength("+86 138 0013 8000"))
         assertTrue(PhoneNumber.isStandardLength("123456789012345"))
         assertFalse(PhoneNumber.isStandardLength("1234567890123456"))
+        assertFalse(PhoneNumber.isStandardLength("+86 138"))
         assertFalse(PhoneNumber.isStandardLength("abc"))
     }
 }

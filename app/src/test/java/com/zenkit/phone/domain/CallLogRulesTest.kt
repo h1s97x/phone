@@ -181,6 +181,10 @@ class CallLogRulesTest {
             "已拒接 · 14:22",
             CallLogRules.subtitle(base.copy(type = CallType.REJECTED, durationSeconds = 0), zone),
         )
+        assertEquals(
+            "呼入 · 未接通 · 14:22",
+            CallLogRules.subtitle(base.copy(durationSeconds = 0), zone),
+        )
     }
 
     // ---------- group ----------
@@ -398,5 +402,30 @@ class CallLogRulesTest {
         )
         assertEquals(setOf("13800138000"), CallLogRules.directory(contacts).keys)
         assertEquals(setOf("13800138000"), CallLogRules.contactDirectory(contacts).keys)
+    }
+
+    @Test
+    fun detailItemsTrimNumbersAndTreatBlankNumberAsUnknown() {
+        val formatted = CallLogRules.detailItems(
+            entry(1, "  13800138000  ", type = CallType.OUTGOING, dateMillis = millis(2026, 12, 28, 14, 22)),
+            zone,
+        )
+        assertEquals("138 0013 8000", formatted.first { it.first == "号码" }.second)
+        val blank = CallLogRules.detailItems(
+            entry(2, "   ", type = CallType.MISSED, dateMillis = millis(2026, 12, 28, 14, 22)),
+            zone,
+        )
+        assertEquals("未知号码", blank.first { it.first == "号码" }.second)
+    }
+
+    @Test
+    fun mergePrefersNewestCachedNameWhenBothPresent() {
+        val entries = listOf(
+            entry(1, "13800138000", "新名字", CallType.INCOMING, millis(2026, 12, 28, 9, 30)),
+            entry(2, "13800138000", "旧名字", CallType.INCOMING, millis(2026, 12, 28, 9, 20)),
+        )
+        val merged = CallLogRules.merge(entries, zone)
+        assertEquals("新名字", merged.single().cachedName)
+        assertEquals(2, merged.single().repeatCount)
     }
 }

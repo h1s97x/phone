@@ -75,4 +75,11 @@ class PinyinTest {
         assertEquals("", Pinyin.fullPinyin("13800138000"))
         assertEquals("", Pinyin.fullPinyin("   "))
     }
+
+    @Test
+    fun initialsAndFullPinyinSkipPunctuationAndDigits() {
+        assertEquals("ZS", Pinyin.initials("张-三 3"))
+        assertEquals("ZSA", Pinyin.initials("张 三 A!"))
+        assertEquals("zhangsana", Pinyin.fullPinyin("张-三 A1"))
+    }
 }

@@ -70,4 +70,13 @@ class DialerInputTest {
         assertFalse(DialerInput.canDial(""))
         assertFalse(DialerInput.canDial("#"))
     }
+
+    @Test
+    fun overLongInputIsLeftUntouchedAndBackspaceRemovesLastChar() {
+        val over = "1".repeat(DialerInput.MAX_LENGTH + 3)
+        assertEquals(over, DialerInput.append(over, '2'))
+        assertEquals(over, DialerInput.longPressZero(over))
+        assertEquals(over.dropLast(1), DialerInput.backspace(over))
+        assertEquals("", DialerInput.backspace("+"))
+    }
 }
