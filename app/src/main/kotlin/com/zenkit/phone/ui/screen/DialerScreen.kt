@@ -40,7 +40,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -113,6 +115,7 @@ fun DialerScreen(
                                     viewModel.selectContact(contact)
                                 },
                                 onCall = { viewModel.startCall(contact.number) },
+                                onCopy = { viewModel.notify("已复制号码") },
                             )
                         }
                     }
@@ -420,14 +423,18 @@ private fun DialKeyButton(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DialMatchRow(
     contact: PhoneContact,
     shape: Shape,
     onSelect: () -> Unit,
     onCall: () -> Unit,
+    onCopy: () -> Unit,
 ) {
     val palette = LocalPhonePalette.current
+    val haptics = rememberPhoneHaptics()
+    val clipboard = LocalClipboardManager.current
     val interaction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
@@ -437,10 +444,15 @@ private fun DialMatchRow(
             .pressScale(interaction, pressedScale = 0.978f)
             .clip(shape)
             .background(palette.surface)
-            .clickable(
+            .combinedClickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
                 role = Role.Button,
+                onLongClick = {
+                    haptics.longPress()
+                    clipboard.setText(AnnotatedString(contact.number))
+                    onCopy()
+                },
                 onClick = onSelect,
             )
             .padding(start = 12.dp, end = 8.dp),
