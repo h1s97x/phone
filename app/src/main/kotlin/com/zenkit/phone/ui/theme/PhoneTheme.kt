@@ -28,26 +28,32 @@ data class PhonePalette(
     val accentSoft: Color,
     val onAccentSoft: Color,
     val danger: Color,
+    val onDanger: Color,
     val dangerSoft: Color,
     val hairline: Color,
     val scrim: Color,
+    val shimmerBase: Color,
+    val shimmerHighlight: Color,
 )
 
 fun lightPhonePalette(): PhonePalette = PhonePalette(
     isDark = false,
     background = ZenKitColors.LightBackground,
     surface = ZenKitColors.LightSurface,
-    surfaceAlt = Color(0xFFF5F5F6),
+    surfaceAlt = Color(0xFFF1F3F2),
     text = ZenKitColors.LightText,
     muted = ZenKitColors.LightMuted,
-    accent = Color(0xFF2FA65A),
+    accent = Color(0xFF1FB56B),
     onAccent = Color.White,
-    accentSoft = Color(0xFFE3F4E9),
-    onAccentSoft = Color(0xFF1E7A43),
+    accentSoft = Color(0xFFE1F4EA),
+    onAccentSoft = Color(0xFF127A47),
     danger = Color(0xFFD9483F),
+    onDanger = Color.White,
     dangerSoft = Color(0xFFFCE8E6),
     hairline = Color(0x14000000),
     scrim = Color(0x66000000),
+    shimmerBase = Color(0xFFE5E7E9),
+    shimmerHighlight = Color(0xFFF7F8F9),
 )
 
 fun darkPhonePalette(): PhonePalette = PhonePalette(
@@ -59,45 +65,63 @@ fun darkPhonePalette(): PhonePalette = PhonePalette(
     muted = ZenKitColors.DarkMuted,
     accent = Color(0xFF52C57F),
     onAccent = Color(0xFF082312),
-    accentSoft = Color(0xFF1E3A29),
-    onAccentSoft = Color(0xFF7AD9A0),
+    accentSoft = Color(0xFF17382A),
+    onAccentSoft = Color(0xFF7EE0A6),
     danger = Color(0xFFFF6B61),
+    onDanger = Color(0xFF1D1D1D),
     dangerSoft = Color(0xFF3D2321),
     hairline = Color(0x1AFFFFFF),
     scrim = Color(0x99000000),
+    shimmerBase = Color(0xFF323236),
+    shimmerHighlight = Color(0xFF404046),
 )
 
 val LocalPhonePalette = staticCompositionLocalOf { lightPhonePalette() }
 
 object PhoneShapes {
-    val Card = ZenKitShapes.Card
+    /** 卡片 / 引导面板的大圆角。 */
+    val Card = RoundedCornerShape(22.dp)
+
+    /** 单行卡片、小卡片。 */
+    val CardSmall = RoundedCornerShape(18.dp)
+
+    /** 列表同组行：组首 / 组尾 20dp，组内 4dp。 */
+    fun groupedRow(first: Boolean, last: Boolean): RoundedCornerShape = RoundedCornerShape(
+        topStart = if (first) 20.dp else 4.dp,
+        topEnd = if (first) 20.dp else 4.dp,
+        bottomStart = if (last) 20.dp else 4.dp,
+        bottomEnd = if (last) 20.dp else 4.dp,
+    )
+
     val Pill = ZenKitShapes.Pill
-    val Control = RoundedCornerShape(14.dp)
-    val Menu = RoundedCornerShape(16.dp)
+    val Control = RoundedCornerShape(16.dp)
+    val Menu = RoundedCornerShape(20.dp)
 }
 
 private val PhoneTypography = Typography(
     headlineLarge = TextStyle(
-        fontSize = 30.sp,
-        lineHeight = 36.sp,
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.4).sp,
+        letterSpacing = (-0.7).sp,
     ),
     headlineMedium = TextStyle(
         fontSize = 26.sp,
         lineHeight = 32.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.2).sp,
+        letterSpacing = (-0.4).sp,
     ),
     titleLarge = TextStyle(
         fontSize = 22.sp,
         lineHeight = 28.sp,
         fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.2).sp,
     ),
     titleMedium = TextStyle(
-        fontSize = 17.sp,
+        fontSize = 18.sp,
         lineHeight = 24.sp,
         fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.1).sp,
     ),
     titleSmall = TextStyle(
         fontSize = 15.sp,
@@ -174,7 +198,7 @@ fun PhoneTheme(
             outline = palette.muted,
             outlineVariant = palette.hairline,
             error = palette.danger,
-            onError = Color.White,
+            onError = palette.onDanger,
             errorContainer = palette.dangerSoft,
             onErrorContainer = palette.danger,
             inverseSurface = palette.text,
