@@ -5,10 +5,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,25 +28,34 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.zenkit.phone.domain.calllog.CallLogRules
 import com.zenkit.phone.domain.format.PhoneNumber
 import com.zenkit.phone.domain.model.CallLogEntry
 import com.zenkit.phone.domain.model.CallType
 import com.zenkit.phone.ui.PermissionUiState
+import com.zenkit.phone.ui.PhoneIntents
 import com.zenkit.phone.ui.PhoneUiState
 import com.zenkit.phone.ui.PhoneViewModel
 import com.zenkit.phone.ui.components.AppIcon
@@ -78,6 +89,7 @@ fun CallLogScreen(
     val granted = state.callLogPermission == PermissionUiState.GRANTED
     val directory = remember(state.contacts) { CallLogRules.directory(state.contacts) }
     val animatedIds = remember { hashSetOf<Long>() }
+    var detailEntry by remember { mutableStateOf<CallLogEntry?>(null) }
 
     val contentState = when {
         state.callLogLoading && state.callLogs.isEmpty() -> CallLogContentState.LOADING
@@ -252,6 +264,7 @@ fun CallLogScreen(
                                                 directory = directory,
                                                 shape = PhoneShapes.groupedRow(first, last),
                                                 onCall = { viewModel.startCall(entry.number) },
+                                                onLongPress = { detailEntry = entry },
                                             )
                                         }
                                     }
@@ -281,14 +294,29 @@ fun CallLogScreen(
             }
         }
     }
+
+    detailEntry?.let { entry ->
+        CallLogDetailDialog(
+            entry = entry,
+            directory = directory,
+            viewModel = viewModel,
+            onCall = {
+                detailEntry = null
+                viewModel.startCall(entry.number)
+            },
+            onDismiss = { detailEntry = null },
+        )
+    }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CallLogRow(
     entry: CallLogEntry,
     directory: Map<String, String>,
     shape: Shape,
     onCall: () -> Unit,
+    onLongPress: () -> Unit,
 ) {
     val palette = LocalPhonePalette.current
     val haptics = rememberPhoneHaptics()
@@ -304,18 +332,22 @@ private fun CallLogRow(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 2.dp)
             .height(64.dp)
-            .pressScale(interaction, pressedScale = 0.978f, enabled = dialable)
+            .pressScale(interaction, pressedScale = 0.978f)
             .clip(shape)
             .background(palette.surface)
-            .clickable(
+            .combinedClickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
-                enabled = dialable,
                 role = Role.Button,
-            ) {
-                haptics.tick()
-                onCall()
-            }
+                onLongClick = {
+                    haptics.longPress()
+                    onLongPress()
+                },
+                onClick = {
+                    haptics.tick()
+                    if (dialable) onCall() else onLongPress()
+                },
+            )
             .padding(start = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -357,6 +389,159 @@ private fun CallLogRow(
             onClick = onCall,
             enabled = dialable,
         )
+    }
+}
+
+@Composable
+private fun CallLogDetailDialog(
+    entry: CallLogEntry,
+    directory: Map<String, String>,
+    viewModel: PhoneViewModel,
+    onCall: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val palette = LocalPhonePalette.current
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val rawNumber = entry.number.trim()
+    val hasNumber = rawNumber.isNotEmpty() && rawNumber != "-1"
+    val dialable = PhoneNumber.canDial(entry.number)
+    val title = CallLogRules.displayTitle(entry, directory)
+    val contactName = entry.cachedName?.trim()?.takeIf { it.isNotEmpty() }
+        ?: directory[PhoneNumber.canonicalKey(entry.number)]
+    val items = remember(entry) { CallLogRules.detailItems(entry) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp),
+            shape = PhoneShapes.Card,
+            color = palette.surface,
+            contentColor = palette.text,
+            tonalElevation = 0.dp,
+            border = BorderStroke(1.dp, palette.hairline),
+            shadowElevation = if (palette.isDark) 0.dp else 18.dp,
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = palette.text,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(12.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(PhoneShapes.CardSmall)
+                        .background(palette.surfaceAlt)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    items.forEachIndexed { index, (label, value) ->
+                        if (index > 0) Spacer(Modifier.height(7.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                                color = palette.muted,
+                                modifier = Modifier.width(68.dp),
+                            )
+                            Text(
+                                text = value,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.text,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PillButton(
+                        label = "拨打",
+                        primary = true,
+                        icon = PhoneIconKind.Call,
+                        enabled = dialable,
+                        onClick = onCall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PillButton(
+                        label = "发短信",
+                        primary = false,
+                        icon = PhoneIconKind.Message,
+                        enabled = hasNumber && dialable,
+                        onClick = {
+                            if (PhoneIntents.sendSms(context, entry.number)) {
+                                onDismiss()
+                            } else {
+                                viewModel.notify("没有可用的短信应用")
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PillButton(
+                        label = "复制号码",
+                        primary = false,
+                        icon = PhoneIconKind.Copy,
+                        enabled = hasNumber,
+                        onClick = {
+                            clipboard.setText(AnnotatedString(rawNumber))
+                            viewModel.notify("已复制号码")
+                            onDismiss()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    PillButton(
+                        label = "新建联系人",
+                        primary = false,
+                        icon = PhoneIconKind.PersonAdd,
+                        enabled = hasNumber && dialable,
+                        onClick = {
+                            if (PhoneIntents.addContact(context, entry.number, contactName)) {
+                                onDismiss()
+                            } else {
+                                viewModel.notify("没有可用的通讯录应用")
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(PhoneShapes.Pill)
+                        .clickable(
+                            role = Role.Button,
+                            onClick = onDismiss,
+                        )
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "关闭",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = palette.muted,
+                    )
+                }
+            }
+        }
     }
 }
 

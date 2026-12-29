@@ -134,6 +134,24 @@ object CallLogRules {
         return String.format(Locale.ROOT, "%02d:%02d", time.hour, time.minute)
     }
 
+    /** 详情用的完整日期时间，如「2026年12月28日 14:22」。 */
+    fun dateTimeText(dateMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        val dateTime = Instant.ofEpochMilli(dateMillis).atZone(zone)
+        return "${dateTime.year}年${dateTime.monthValue}月${dateTime.dayOfMonth}日 ${timeText(dateMillis, zone)}"
+    }
+
+    /** 记录详情条目：类型、号码、时间、时长，合并记录额外显示次数。 */
+    fun detailItems(entry: CallLogEntry, zone: ZoneId = ZoneId.systemDefault()): List<Pair<String, String>> {
+        val items = ArrayList<Pair<String, String>>(5)
+        items.add("类型" to typeLabel(entry.type))
+        val raw = entry.number.trim()
+        items.add("号码" to if (raw.isEmpty() || raw == "-1") "未知号码" else PhoneNumber.format(raw))
+        items.add("时间" to dateTimeText(entry.dateMillis, zone))
+        items.add("通话时长" to if (entry.durationSeconds > 0) durationText(entry.durationSeconds) else "未接通")
+        if (entry.repeatCount > 1) items.add("次数" to "共 ${entry.repeatCount} 次")
+        return items
+    }
+
     fun durationText(seconds: Long): String {
         if (seconds <= 0) return "0秒"
         val hours = seconds / 3600

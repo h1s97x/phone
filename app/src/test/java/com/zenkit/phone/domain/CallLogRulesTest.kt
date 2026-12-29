@@ -248,6 +248,38 @@ class CallLogRulesTest {
     }
 
     @Test
+    fun dateTimeTextFormatsFullDateAndTime() {
+        assertEquals("2026年12月28日 09:05", CallLogRules.dateTimeText(millis(2026, 12, 28, 9, 5), zone))
+    }
+
+    @Test
+    fun detailItemsCoverTypeNumberTimeDurationAndRepeat() {
+        val base = entry(1, "13800138000", type = CallType.INCOMING, dateMillis = millis(2026, 12, 28, 14, 22), durationSeconds = 80)
+        assertEquals(
+            listOf(
+                "类型" to "呼入",
+                "号码" to "138 0013 8000",
+                "时间" to "2026年12月28日 14:22",
+                "通话时长" to "1分20秒",
+            ),
+            CallLogRules.detailItems(base, zone),
+        )
+        assertEquals(
+            listOf(
+                "类型" to "未接",
+                "号码" to "未知号码",
+                "时间" to "2026年12月28日 14:22",
+                "通话时长" to "未接通",
+                "次数" to "共 3 次",
+            ),
+            CallLogRules.detailItems(
+                base.copy(number = "-1", type = CallType.MISSED, durationSeconds = 0, repeatCount = 3),
+                zone,
+            ),
+        )
+    }
+
+    @Test
     fun typeLabelsAndDetailText() {
         assertEquals("呼入", CallLogRules.typeLabel(CallType.INCOMING))
         assertEquals("呼出", CallLogRules.typeLabel(CallType.OUTGOING))

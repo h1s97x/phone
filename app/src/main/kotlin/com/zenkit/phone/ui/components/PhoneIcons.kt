@@ -38,6 +38,9 @@ enum class PhoneIconKind {
     Check,
     Settings,
     Person,
+    PersonAdd,
+    Copy,
+    Message,
     ChevronRight,
 }
 
@@ -209,6 +212,46 @@ fun AppIcon(
                     val y2 = 12f + 8.4f * sin(angle).toFloat()
                     line(x1, y1, x2, y2)
                 }
+            }
+
+            PhoneIconKind.PersonAdd -> {
+                drawCircle(color = tint, radius = 3.2f * scale, center = pt(10f, 8.2f), style = lineStyle)
+                val body = Path().apply {
+                    moveTo(4.2f * scale, 19.5f * scale)
+                    cubicTo(4.2f * scale, 16.1f * scale, 6.8f * scale, 13.9f * scale, 10f * scale, 13.9f * scale)
+                    cubicTo(13.2f * scale, 13.9f * scale, 15.8f * scale, 16.1f * scale, 15.8f * scale, 19.5f * scale)
+                }
+                drawPath(body, color = tint, style = lineStyle)
+                line(18.5f, 6.5f, 18.5f, 12.5f)
+                line(15.5f, 9.5f, 21.5f, 9.5f)
+            }
+
+            PhoneIconKind.Copy -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = pt(4.5f, 4.5f),
+                    size = Size(11f * scale, 11f * scale),
+                    cornerRadius = CornerRadius(2f * scale, 2f * scale),
+                    style = lineStyle,
+                )
+                drawRoundRect(
+                    color = tint,
+                    topLeft = pt(8.5f, 8.5f),
+                    size = Size(11f * scale, 11f * scale),
+                    cornerRadius = CornerRadius(2f * scale, 2f * scale),
+                    style = lineStyle,
+                )
+            }
+
+            PhoneIconKind.Message -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = pt(4f, 5f),
+                    size = Size(16f * scale, 12f * scale),
+                    cornerRadius = CornerRadius(3f * scale, 3f * scale),
+                    style = lineStyle,
+                )
+                polyline(7f, 17f, 7f, 20f, 10.5f, 17f)
             }
 
             PhoneIconKind.ChevronRight -> {
