@@ -68,6 +68,28 @@ class ContactSearchTest {
     }
 
     @Test
+    fun sortPlacesStarredContactsFirst() {
+        val list = listOf(
+            PhoneContact(1, "张三", "13600000001"),
+            PhoneContact(2, "李四", "13600000002", starred = true),
+            PhoneContact(3, "Alice", "13600000003"),
+            PhoneContact(4, "bob", "13600000004", starred = true),
+        )
+        assertEquals(
+            listOf("bob", "李四", "Alice", "张三"),
+            ContactSearch.sort(list).map { it.name },
+        )
+        assertEquals(
+            listOf("bob", "李四", "Alice", "张三"),
+            ContactSearch.filter(list, "").map { it.name },
+        )
+        assertEquals(
+            listOf("bob", "李四"),
+            ContactSearch.filter(list, "136").map { it.name },
+        )
+    }
+
+    @Test
     fun sortIsStableByInitialsThenName() {
         // 张三、赵四首字母同为 ZS，按姓名排序：张在赵前。
         val list = listOf(

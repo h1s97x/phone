@@ -39,6 +39,7 @@ enum class PhoneIconKind {
     Settings,
     Person,
     PersonAdd,
+    Star,
     Copy,
     Message,
     ChevronRight,
@@ -224,6 +225,19 @@ fun AppIcon(
                 drawPath(body, color = tint, style = lineStyle)
                 line(18.5f, 6.5f, 18.5f, 12.5f)
                 line(15.5f, 9.5f, 21.5f, 9.5f)
+            }
+
+            PhoneIconKind.Star -> {
+                val star = Path()
+                for (i in 0 until 10) {
+                    val angle = -PI / 2 + i * (PI / 5)
+                    val radius = if (i % 2 == 0) 8.4f else 3.9f
+                    val x = (12f + radius * cos(angle).toFloat()) * scale
+                    val y = (12f + radius * sin(angle).toFloat()) * scale
+                    if (i == 0) star.moveTo(x, y) else star.lineTo(x, y)
+                }
+                star.close()
+                drawPath(star, color = tint, style = lineStyle)
             }
 
             PhoneIconKind.Copy -> {

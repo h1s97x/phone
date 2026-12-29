@@ -22,9 +22,11 @@ object ContactSearch {
         )
     }
 
-    /** 按姓名拼音首字母稳定排序，便于在列表中按读音快速定位。 */
+    /** 收藏联系人置顶，其余按姓名拼音首字母、姓名稳定排序。 */
     fun sort(contacts: List<PhoneContact>): List<PhoneContact> =
-        contacts.sortedWith(compareBy({ Pinyin.initials(it.name) }, { it.name }))
+        contacts.sortedWith(
+            compareBy({ !it.starred }, { Pinyin.initials(it.name) }, { it.name }),
+        )
 
     private fun PhoneContact.allNumbers(): List<String> = numbers.ifEmpty { listOf(number) }
 }

@@ -84,6 +84,17 @@ class ContactAssemblerTest {
     }
 
     @Test
+    fun assembleMarksContactStarredWhenAnyRowIsStarred() {
+        val rows = listOf(
+            RawPhoneRow(1, "张三", "13800138000", isPrimary = false, isStarred = false),
+            RawPhoneRow(1, "张三", "13900000000", isPrimary = false, isStarred = true),
+            RawPhoneRow(2, "李四", "13912345678", isPrimary = false, isStarred = false),
+        )
+        val contacts = ContactAssembler.assemble(rows)
+        assertEquals(listOf(true, false), contacts.map { it.starred })
+    }
+
+    @Test
     fun assembleEmptyReturnsEmpty() {
         assertTrue(ContactAssembler.assemble(emptyList()).isEmpty())
     }

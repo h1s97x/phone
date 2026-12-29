@@ -9,6 +9,7 @@ data class RawPhoneRow(
     val displayName: String?,
     val number: String?,
     val isPrimary: Boolean,
+    val isStarred: Boolean = false,
 )
 
 /**
@@ -21,6 +22,7 @@ object ContactAssembler {
     private class Acc(var name: String) {
         var primaryNumber: String? = null
         var hasPrimary = false
+        var isStarred = false
         val numbers = LinkedHashMap<String, String>()
 
         fun addNumber(number: String) {
@@ -39,6 +41,7 @@ object ContactAssembler {
             val acc = map.getOrPut(row.contactId) { Acc(name) }
             if (acc.name.isEmpty() && name.isNotEmpty()) acc.name = name
             acc.addNumber(number)
+            if (row.isStarred) acc.isStarred = true
             if (row.isPrimary && !acc.hasPrimary) {
                 acc.primaryNumber = number
                 acc.hasPrimary = true
@@ -57,6 +60,7 @@ object ContactAssembler {
                 name = acc.name.ifEmpty { PhoneNumber.format(primary) },
                 number = primary,
                 numbers = ordered,
+                starred = acc.isStarred,
             )
         }
     }

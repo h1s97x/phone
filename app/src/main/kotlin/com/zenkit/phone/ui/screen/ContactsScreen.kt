@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -46,6 +47,7 @@ import com.zenkit.phone.domain.model.PhoneContact
 import com.zenkit.phone.ui.PermissionUiState
 import com.zenkit.phone.ui.PhoneUiState
 import com.zenkit.phone.ui.PhoneViewModel
+import com.zenkit.phone.ui.components.AppIcon
 import com.zenkit.phone.ui.components.ContactAvatar
 import com.zenkit.phone.ui.components.ListCenteredState
 import com.zenkit.phone.ui.components.ListLoadingSkeleton
@@ -378,13 +380,26 @@ private fun ContactRow(
         ContactAvatar(name = contact.name, size = 40.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                text = contact.name,
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium, lineHeight = 22.sp),
-                color = palette.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = contact.name,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium, lineHeight = 22.sp),
+                    color = palette.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (contact.starred) {
+                    Spacer(Modifier.width(4.dp))
+                    AppIcon(
+                        kind = PhoneIconKind.Star,
+                        contentDescription = "收藏联系人",
+                        modifier = Modifier.size(14.dp),
+                        tint = palette.accent,
+                        strokeWidth = 1.8.dp,
+                    )
+                }
+            }
             Text(
                 text = if (contact.numbers.size > 1) {
                     "${PhoneNumber.format(contact.number)} · 共 ${contact.numbers.size} 个号码"

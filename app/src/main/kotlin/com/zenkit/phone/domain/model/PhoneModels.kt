@@ -2,13 +2,14 @@ package com.zenkit.phone.domain.model
 
 /**
  * 联系人。[number] 为首选号码（拨号与列表副标题展示用），
- * [numbers] 为该联系人全部有效号码（首选号码在前，按规范号码去重）。
+ * [numbers] 为该联系人全部有效号码（首选号码在前，按规范号码去重）；[starred] 表示系统收藏联系人。
  */
 data class PhoneContact(
     val id: Long,
     val name: String,
     val number: String,
     val numbers: List<String> = listOf(number),
+    val starred: Boolean = false,
 )
 
 /** 系统通话记录类型（对应 CallLog.Calls.TYPE）。 */
