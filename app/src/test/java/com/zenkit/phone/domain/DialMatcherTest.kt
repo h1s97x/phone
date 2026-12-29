@@ -69,6 +69,21 @@ class DialMatcherTest {
     }
 
     @Test
+    fun t9PrefixRanksBeforeNumberContains() {
+        val list = contacts + PhoneContact(6, "李七", "13970000000")
+        val result = DialMatcher.match(list, "97")
+        // 张三 / 张三丰 的 T9 前缀命中排在号码包含 97 的李七之前。
+        assertEquals(listOf("张三", "张三丰", "李七"), result.map { it.name })
+    }
+
+    @Test
+    fun t9SubstringMatchesAfterPrefixAndNumberContains() {
+        val result = DialMatcher.match(contacts, "5")
+        // 李四：T9 前缀 57；王五：号码包含 5；Alice：T9 子串 25423 包含 5。
+        assertEquals(listOf("李四", "王五", "Alice"), result.map { it.name })
+    }
+
+    @Test
     fun limitCapsResultSize() {
         assertEquals(1, DialMatcher.match(contacts, "1", limit = 1).size)
         assertTrue(DialMatcher.match(contacts, "1", limit = 0).isEmpty())

@@ -8,6 +8,7 @@ import com.zenkit.phone.domain.model.PhoneContact
  * 拨号盘输入联想：同时支持号码片段与拼音首字母 T9 映射。
  *
  * 例：输入 `138` 命中号码含 138 的联系人；输入 `97` 命中「张三」（ZS → 9/7）。
+ * 结果按相关度排序：号码前缀 → T9 前缀 → 号码包含 → T9 子串，同一联系人只出现一次。
  */
 object DialMatcher {
 
@@ -37,33 +38,32 @@ object DialMatcher {
         val pureDigits = trimmed.all { it in '0'..'9' }
         val t9Eligible = pureDigits && digits.all { it in T9.keys }
 
-        val prefixMatches = ArrayList<PhoneContact>()
-        val containsMatches = ArrayList<PhoneContact>()
-        val t9Matches = ArrayList<PhoneContact>()
-        val seen = HashSet<Long>()
+        val inputKey = PhoneNumber.canonicalKey(digits)
+        if (inputKey.isEmpty()) return emptyList()
+
+        // 排序优先级：号码前缀 → T9 前缀 → 号码包含 → T9 子串。
+        val numberPrefix = ArrayList<PhoneContact>()
+        val t9Prefix = ArrayList<PhoneContact>()
+        val numberContains = ArrayList<PhoneContact>()
+        val t9Substring = ArrayList<PhoneContact>()
 
         for (contact in contacts) {
             val numberKey = PhoneNumber.canonicalKey(contact.number)
             val rawDigits = PhoneNumber.digits(contact.number)
-            val inputKey = PhoneNumber.canonicalKey(digits)
-            if (inputKey.isEmpty()) continue
-            if (numberKey.startsWith(inputKey) || rawDigits.startsWith(digits)) {
-                if (seen.add(contact.id)) prefixMatches.add(contact)
-            } else if (numberKey.contains(inputKey) || rawDigits.contains(digits)) {
-                if (seen.add(contact.id)) containsMatches.add(contact)
+            val isPrefix = numberKey.startsWith(inputKey) || rawDigits.startsWith(digits)
+            val isContains = !isPrefix && (numberKey.contains(inputKey) || rawDigits.contains(digits))
+            val t9 = if (t9Eligible) t9Key(contact.name) else ""
+            val isT9Prefix = t9.isNotEmpty() && t9.startsWith(digits)
+            val isT9Substring = !isT9Prefix && t9.isNotEmpty() && t9.contains(digits)
+            when {
+                isPrefix -> numberPrefix.add(contact)
+                isT9Prefix -> t9Prefix.add(contact)
+                isContains -> numberContains.add(contact)
+                isT9Substring -> t9Substring.add(contact)
             }
         }
 
-        if (t9Eligible) {
-            for (contact in contacts) {
-                val key = t9Key(contact.name)
-                if (key.isNotEmpty() && key.startsWith(digits)) {
-                    if (seen.add(contact.id)) t9Matches.add(contact)
-                }
-            }
-        }
-
-        return (prefixMatches + containsMatches + t9Matches).take(limit)
+        return (numberPrefix + t9Prefix + numberContains + t9Substring).take(limit)
     }
 
     /** 姓名拼音首字母对应的 T9 数字序列（如「张三」→ `97`）；无法映射的字符跳过。 */
