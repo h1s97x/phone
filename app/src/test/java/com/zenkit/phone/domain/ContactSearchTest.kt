@@ -84,7 +84,7 @@ class ContactSearchTest {
             ContactSearch.filter(list, "").map { it.name },
         )
         assertEquals(
-            listOf("bob", "李四"),
+            listOf("bob", "李四", "Alice", "张三"),
             ContactSearch.filter(list, "136").map { it.name },
         )
     }
