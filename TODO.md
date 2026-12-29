@@ -11,10 +11,12 @@ ZenKit 电话（com.zenkit.phone）v0.2.0 的后续待办与已知缺口，按�
 - [ ] 验证 `ACTION_CALL`（已授予 `CALL_PHONE`）、拒绝后 `ACTION_DIAL` 兜底、`ACTION_CALL` 失败降级、无拨号应用提示
 - [ ] 验证深色模式、横屏、超大字体与不同分辨率下的界面表现，以及按压回弹、列表错峰入场、权限检查脉冲、加载骨架屏、页签切换过渡等动效的实际观感
 - [ ] 验证全新安装后桌面图标（自适应层与圆形遮罩）显示正常
+- [ ] 验证联系人联动：通话记录列表 / 详情、拨号联想、联系人页点头像或姓名优先打开 ZenKit 联系人并携带 `zenkitcontact://contact/...`；卸载 ZenKit 联系人后回退系统联系人 `VIEW` / `ACTION_EDIT`；系统联系人也不可用时展示应用内详情；只装电话时全部功能正常
+- [ ] 验证通话记录头像与姓名从系统通讯录解析（含类型小徽标）、多号码与无号码记录展示、跨应用返回后自动刷新
 
 ## P1 · 拨号与呼叫体验
 
-- [ ] **默认拨号应用（`ROLE_DIALER`）**：MVP 不要求成为默认拨号应用，未声明 `ROLE_DIALER`、未实现 `InCallService`；成为默认拨号应用需补齐通话中界面、来电界面、通话状态通知与 `RoleManager` 申请流程，另行专项评估
+- [ ] **默认拨号应用（`ROLE_DIALER`）**：MVP 不要求成为默认拨号应用，未声明 `ROLE_DIALER`、未实现 `InCallService`；成为默认拨号应用需补齐通话中界面、来电界面、通话状态通知与 `RoleManager` 申请流程，另行专项评估。本轮与联系人应用联动未改变拨号归属：拨号盘与联想拨打逻辑仍由「电话」承担，联系人应用不接管拨号。
 - [ ] 双卡选择 SIM（`PhoneAccountHandle`）与多卡拨号偏好（需要双卡真机 / 模拟器验证，且涉及系统多卡拨号交互）
 - [ ] 来电归属地（离线归属地库，需评估库体积与更新方式；MVP 未引入，需要外部离线数据库）
 - [x] 通话设置系统入口快捷跳转：通话记录页右上角新增系统通话设置按钮（`android.settings.CALL_SETTINGS` → `CHANGE_PHONE_ACCOUNTS` → `ACTION_WIRELESS_SETTINGS` 逐级回退）
@@ -37,6 +39,8 @@ ZenKit 电话（com.zenkit.phone）v0.2.0 的后续待办与已知缺口，按�
 - [x] 全拼搜索（如 `zhangsan`）：基于 GB2312 一级汉字分界表实现零依赖全拼前缀匹配
 - [ ] 拼音多音字纠错；生僻字 / 繁体字首字母与全拼识别（当前仅覆盖 GB2312 一级字库常用读音，扩展需要引入更大的拼音字典数据）
 - [x] 收藏联系人置顶并显示星标
+- [x] 与 ZenKit 联系人 / 系统通讯录联动：联系人查询、新建、编辑走系统 `ContactsProvider`（读取 `LOOKUP_KEY`）与系统通讯录界面，通话记录读系统 `CallLog`，不建私有通讯录副本（仅内存缓存）；通话记录列表 / 详情、拨号联想、联系人页点击头像或姓名优先显式打开 ZenKit 联系人（`com.zenkit.contacts`，`zenkitcontact://contact/{lookupKey}?id=...`），回退系统联系人 `VIEW content://com.android.contacts/contacts/lookup/...` / 联系人 id，仍失败展示应用内联系人详情；联系人页右上角新增「打开联系人应用」入口；只装「电话」时功能照常可用
+- [ ] contacts 应用侧解析 `zenkitcontact://contact/...` 深链并直接打开对应联系人详情页（本轮按约定只读查看 contacts 仓库，未修改该仓库；当前仅能启动其主页面，需在 contacts 仓库补 Intent 解析与详情页路由）
 - [ ] 快速拨号（语音信箱 / 固定号码快捷拨号）暂未实现（需要交互设计与本地存储方案，单独评估）
 
 ## P2 · 工程与质量
@@ -44,7 +48,7 @@ ZenKit 电话（com.zenkit.phone）v0.2.0 的后续待办与已知缺口，按�
 - [ ] 为 `SystemPhoneRepository` 增加设备端 / 仪器化测试；为 Compose 界面补充 UI 测试（当前仅 `PhoneViewModel` 及纯 Kotlin 层有单测；需要模拟器 / 真机运行）
 - [ ] 超大通话记录 / 联系人（数千条）首次加载性能评估（需要真机大数据量实测）
 - [ ] Release 签名配置、混淆规则与 CI（`.cnb.yml`）；签名与远端仓库待统一处理（不在本轮范围内）
-- [ ] 评估将 `PhonePalette`、`AppIcon`、`PillButton`、`Pinyin`、`PhoneNumber` 等下沉至 `zenkit-common`（本仓库未修改共享库，需与公共库统一安排）
+- [ ] 评估将 `PhonePalette`、`AppIcon`、`PillButton`、`Pinyin`、`PhoneNumber` 等下沉至 `zenkit-common`（本仓库未修改共享库；当前 `zenkit-common` 仅有 `Theme.kt` 与 `TopBar.kt`，无拼音检索、头像、号码解析实现可复用，故本轮仍保留本仓本地实现，待公共库统一安排）
 
 ## 明确不做（MVP 范围外）
 
