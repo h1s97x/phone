@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -87,6 +88,7 @@ fun CallLogScreen(
 ) {
     val palette = LocalPhonePalette.current
     val granted = state.callLogPermission == PermissionUiState.GRANTED
+    val context = LocalContext.current
     val directory = remember(state.contacts) { CallLogRules.directory(state.contacts) }
     val animatedIds = remember { hashSetOf<Long>() }
     var detailEntry by remember { mutableStateOf<CallLogEntry?>(null) }
@@ -105,15 +107,32 @@ fun CallLogScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp),
         ) {
-            ScreenHeader(
-                title = "通话记录",
-                subtitle = when (state.callLogPermission) {
-                    PermissionUiState.GRANTED -> "共 ${state.callLogs.size} 条记录"
-                    PermissionUiState.CHECKING -> "正在检查权限…"
-                    PermissionUiState.ONBOARDING, PermissionUiState.DENIED -> "需要访问系统通话记录"
-                },
-                modifier = Modifier.padding(top = 10.dp),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                ScreenHeader(
+                    title = "通话记录",
+                    subtitle = when (state.callLogPermission) {
+                        PermissionUiState.GRANTED -> "共 ${state.callLogs.size} 条记录"
+                        PermissionUiState.CHECKING -> "正在检查权限…"
+                        PermissionUiState.ONBOARDING, PermissionUiState.DENIED -> "需要访问系统通话记录"
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                HeaderActionButton(
+                    icon = PhoneIconKind.Settings,
+                    description = "系统通话设置",
+                    onClick = {
+                        if (!PhoneIntents.openCallSettings(context)) {
+                            viewModel.notify("无法打开系统通话设置")
+                        }
+                    },
+                )
+            }
             if (granted) {
                 Spacer(Modifier.height(12.dp))
                 PhoneSearchField(
@@ -565,4 +584,41 @@ private fun typeIcon(type: CallType): PhoneIconKind = when (type) {
     CallType.ANSWERED_EXTERNALLY -> PhoneIconKind.AnsweredElsewhere
     CallType.VOICEMAIL -> PhoneIconKind.Voicemail
     CallType.UNKNOWN -> PhoneIconKind.Call
+}
+
+@Composable
+private fun HeaderActionButton(
+    icon: PhoneIconKind,
+    description: String,
+    onClick: () -> Unit,
+) {
+    val palette = LocalPhonePalette.current
+    val haptics = rememberPhoneHaptics()
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .padding(top = 6.dp)
+            .pressScale(interaction, pressedScale = 0.86f)
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(palette.surface)
+            .border(1.dp, palette.hairline, CircleShape)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+            ) {
+                haptics.tick()
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        AppIcon(
+            kind = icon,
+            contentDescription = description,
+            modifier = Modifier.size(19.dp),
+            tint = palette.muted,
+            strokeWidth = 1.9.dp,
+        )
+    }
 }

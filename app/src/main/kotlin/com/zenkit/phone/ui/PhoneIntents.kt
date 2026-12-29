@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.ContactsContract
+import android.provider.Settings
 import com.zenkit.phone.domain.format.PhoneNumber
 
 /** 拨号 / 发短信 / 新建联系人等系统入口；没有可用应用或无权限时返回 false，由调用方降级提示。 */
@@ -41,6 +42,16 @@ object PhoneIntents {
             if (trimmed.isNotEmpty()) putExtra(ContactsContract.Intents.Insert.NAME, trimmed)
         }
         return start(context, intent)
+    }
+
+    /** 打开系统通话设置；优先 CALL_SETTINGS，不支持时依次回退到 SIM 卡管理与无线和网络设置。 */
+    fun openCallSettings(context: Context): Boolean {
+        val candidates = listOf(
+            Intent("android.settings.CALL_SETTINGS"),
+            Intent("android.telecom.action.CHANGE_PHONE_ACCOUNTS"),
+            Intent(Settings.ACTION_WIRELESS_SETTINGS),
+        )
+        return candidates.any { start(context, it) }
     }
 
     private fun start(context: Context, intent: Intent): Boolean = try {
