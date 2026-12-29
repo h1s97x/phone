@@ -377,7 +377,7 @@ private fun ContactRow(
             .padding(start = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ContactAvatar(name = contact.name, size = 40.dp)
+        ContactAvatar(name = contact.name, size = 40.dp, photoUri = contact.photoUri)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

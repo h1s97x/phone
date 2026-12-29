@@ -1,21 +1,34 @@
 package com.zenkit.phone.ui.components
 
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.LruCache
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** 联系人头像底色：按姓名稳定取色，同一联系人每次进入颜色一致。 */
 object PhoneAvatarColors {
@@ -55,13 +68,56 @@ private fun lighten(color: Color, amount: Float): Color = Color(
     alpha = 1f,
 )
 
-/** 联系人头像占位：纵向渐变圆底 + 顶部高光 + 细描边 + 姓名首字符。 */
+private object ContactPhotoCache {
+    private val cache = LruCache<String, ImageBitmap>(48)
+
+    fun get(key: String): ImageBitmap? = cache.get(key)
+
+    fun put(key: String, bitmap: ImageBitmap) {
+        cache.put(key, bitmap)
+    }
+}
+
+/** 读取联系人缩略图并解码；URI 为空或读取失败时返回 null，回退到首字头像。 */
+@Composable
+private fun rememberContactPhoto(photoUri: String?): ImageBitmap? {
+    val context = LocalContext.current
+    val uri = photoUri?.trim().orEmpty()
+    val bitmap by produceState<ImageBitmap?>(
+        initialValue = if (uri.isEmpty()) null else ContactPhotoCache.get(uri),
+        key1 = uri,
+    ) {
+        if (uri.isEmpty()) {
+            value = null
+            return@produceState
+        }
+        ContactPhotoCache.get(uri)?.let {
+            value = it
+            return@produceState
+        }
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.openInputStream(Uri.parse(uri))?.use { input ->
+                    BitmapFactory.decodeStream(input)?.asImageBitmap()
+                }
+            }.getOrNull()?.also { ContactPhotoCache.put(uri, it) }
+        }
+    }
+    return bitmap
+}
+
+/**
+ * 联系人头像：有系统照片时显示圆形裁剪缩略图，
+ * 否则显示纵向渐变圆底 + 顶部高光 + 细描边 + 姓名首字符。
+ */
 @Composable
 fun ContactAvatar(
     name: String,
     size: Dp,
     modifier: Modifier = Modifier,
+    photoUri: String? = null,
 ) {
+    val photo = rememberContactPhoto(photoUri)
     val base = PhoneAvatarColors.forName(name.ifBlank { "?" })
     val brush = Brush.verticalGradient(
         colors = listOf(lighten(base, 0.18f), base),
@@ -74,12 +130,23 @@ fun ContactAvatar(
             .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = contactInitial(name),
-            color = Color.White,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = (size.value * 0.38f).sp,
-            maxLines = 1,
-        )
+        if (photo != null) {
+            Image(
+                bitmap = photo,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape),
+            )
+        } else {
+            Text(
+                text = contactInitial(name),
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = (size.value * 0.38f).sp,
+                maxLines = 1,
+            )
+        }
     }
 }

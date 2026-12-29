@@ -95,6 +95,19 @@ class ContactAssemblerTest {
     }
 
     @Test
+    fun assembleTakesFirstNonBlankPhotoThumbnailUri() {
+        val rows = listOf(
+            RawPhoneRow(1, "张三", "13800138000", isPrimary = false, photoThumbnailUri = null),
+            RawPhoneRow(1, "张三", "13900000000", isPrimary = false, photoThumbnailUri = " content://com.android.contacts/contacts/1/photo "),
+            RawPhoneRow(1, "张三", "010-12345678", isPrimary = true, photoThumbnailUri = "content://com.android.contacts/contacts/1/photo2"),
+            RawPhoneRow(2, "李四", "13912345678", isPrimary = false, photoThumbnailUri = "   "),
+        )
+        val contacts = ContactAssembler.assemble(rows)
+        assertEquals("content://com.android.contacts/contacts/1/photo", contacts[0].photoUri)
+        assertEquals(null, contacts[1].photoUri)
+    }
+
+    @Test
     fun assembleEmptyReturnsEmpty() {
         assertTrue(ContactAssembler.assemble(emptyList()).isEmpty())
     }

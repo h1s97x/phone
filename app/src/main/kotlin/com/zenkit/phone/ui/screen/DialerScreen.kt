@@ -458,7 +458,7 @@ private fun DialMatchRow(
             .padding(start = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ContactAvatar(name = contact.name, size = 38.dp)
+        ContactAvatar(name = contact.name, size = 38.dp, photoUri = contact.photoUri)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(

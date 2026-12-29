@@ -57,6 +57,7 @@ class SystemPhoneRepository(context: Context) : PhoneRepository {
             ContactsContract.CommonDataKinds.Phone.NUMBER,
             ContactsContract.Data.IS_PRIMARY,
             ContactsContract.CommonDataKinds.Phone.STARRED,
+            ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI,
         )
         val rows = ArrayList<RawPhoneRow>()
         resolver.query(
@@ -71,6 +72,7 @@ class SystemPhoneRepository(context: Context) : PhoneRepository {
             val numberIdx = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
             val primaryIdx = cursor.getColumnIndexOrThrow(ContactsContract.Data.IS_PRIMARY)
             val starredIdx = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.STARRED)
+            val photoIdx = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI)
             while (cursor.moveToNext()) {
                 rows += RawPhoneRow(
                     contactId = cursor.getLong(idIdx),
@@ -78,6 +80,7 @@ class SystemPhoneRepository(context: Context) : PhoneRepository {
                     number = cursor.getString(numberIdx),
                     isPrimary = cursor.getInt(primaryIdx) == 1,
                     isStarred = cursor.getInt(starredIdx) == 1,
+                    photoThumbnailUri = cursor.getString(photoIdx),
                 )
             }
         }
