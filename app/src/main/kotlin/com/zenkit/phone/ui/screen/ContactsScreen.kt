@@ -1,7 +1,14 @@
 package com.zenkit.phone.ui.screen
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,14 +21,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,13 +42,20 @@ import com.zenkit.phone.ui.PhoneUiState
 import com.zenkit.phone.ui.PhoneViewModel
 import com.zenkit.phone.ui.components.ContactAvatar
 import com.zenkit.phone.ui.components.ListCenteredState
+import com.zenkit.phone.ui.components.ListLoadingSkeleton
 import com.zenkit.phone.ui.components.PhoneIconKind
 import com.zenkit.phone.ui.components.PhoneSearchField
 import com.zenkit.phone.ui.components.PillButton
+import com.zenkit.phone.ui.components.Reveal
 import com.zenkit.phone.ui.components.RowCallButton
 import com.zenkit.phone.ui.components.ScreenHeader
 import com.zenkit.phone.ui.components.StateBadge
+import com.zenkit.phone.ui.components.pressScale
+import com.zenkit.phone.ui.components.rememberPhoneHaptics
 import com.zenkit.phone.ui.theme.LocalPhonePalette
+import com.zenkit.phone.ui.theme.PhoneShapes
+
+private enum class ContactsContentState { LOADING, ERROR, EMPTY, NO_RESULT, LIST }
 
 @Composable
 fun ContactsScreen(
@@ -50,6 +65,15 @@ fun ContactsScreen(
 ) {
     val palette = LocalPhonePalette.current
     val granted = state.contactsPermission == PermissionUiState.GRANTED
+    val animatedIds = remember { hashSetOf<Long>() }
+
+    val contentState = when {
+        state.contactsLoading && state.contacts.isEmpty() -> ContactsContentState.LOADING
+        state.contactsError != null && state.contacts.isEmpty() -> ContactsContentState.ERROR
+        state.contacts.isEmpty() -> ContactsContentState.EMPTY
+        state.filteredContacts.isEmpty() -> ContactsContentState.NO_RESULT
+        else -> ContactsContentState.LIST
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         Column(
@@ -83,7 +107,7 @@ fun ContactsScreen(
                 .padding(top = 8.dp),
         ) {
             when (state.contactsPermission) {
-                PermissionUiState.CHECKING -> PermissionCheckingView()
+                PermissionUiState.CHECKING -> PermissionCheckingView(icon = PhoneIconKind.Contacts)
                 PermissionUiState.ONBOARDING, PermissionUiState.DENIED -> PermissionGuideView(
                     icon = PhoneIconKind.Contacts,
                     mode = state.contactsPermission,
@@ -101,79 +125,98 @@ fun ContactsScreen(
                     onAllow = viewModel::requestContactsPermission,
                     onOpenSettings = viewModel::openAppSettings,
                 )
-                PermissionUiState.GRANTED -> when {
-                    state.contactsLoading && state.contacts.isEmpty() -> {
-                        ListCenteredState {
-                            CircularProgressIndicator(color = palette.accent, strokeWidth = 3.dp)
-                            Spacer(Modifier.height(14.dp))
-                            Text("正在读取联系人…", style = MaterialTheme.typography.bodyMedium, color = palette.muted)
-                        }
-                    }
 
-                    state.contactsError != null && state.contacts.isEmpty() -> {
-                        ListCenteredState {
-                            StateBadge(PhoneIconKind.Contacts)
-                            Spacer(Modifier.height(14.dp))
-                            Text("读取联系人失败", style = MaterialTheme.typography.titleMedium, color = palette.text)
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                state.contactsError,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.muted,
-                                textAlign = TextAlign.Center,
-                            )
-                            Spacer(Modifier.height(18.dp))
-                            PillButton(label = "重试", primary = true, onClick = viewModel::retryContacts)
-                        }
-                    }
+                PermissionUiState.GRANTED -> AnimatedContent(
+                    targetState = contentState,
+                    transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(140)) },
+                    modifier = Modifier.fillMaxSize(),
+                    label = "contacts-content",
+                ) { target ->
+                    Box(Modifier.fillMaxSize()) {
+                        when (target) {
+                            ContactsContentState.LOADING -> ListLoadingSkeleton(rows = 8, avatarSize = 40)
 
-                    state.contacts.isEmpty() -> {
-                        ListCenteredState {
-                            StateBadge(PhoneIconKind.Contacts)
-                            Spacer(Modifier.height(14.dp))
-                            Text("还没有联系人", style = MaterialTheme.typography.titleMedium, color = palette.text)
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                "系统通讯录中还没有保存联系人，保存后会显示在这里。",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.muted,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    }
-
-                    state.filteredContacts.isEmpty() -> {
-                        ListCenteredState {
-                            StateBadge(PhoneIconKind.Search)
-                            Spacer(Modifier.height(14.dp))
-                            Text("没有找到匹配的联系人", style = MaterialTheme.typography.titleMedium, color = palette.text)
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                "试试其他关键词：姓名、拼音首字母或号码片段。",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.muted,
-                                textAlign = TextAlign.Center,
-                            )
-                            Spacer(Modifier.height(18.dp))
-                            PillButton(label = "清除搜索", primary = false, onClick = viewModel::clearContactsQuery)
-                        }
-                    }
-
-                    else -> {
-                        val shape = RoundedCornerShape(18.dp)
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(bottom = 110.dp),
-                        ) {
-                            itemsIndexed(
-                                items = state.filteredContacts,
-                                key = { _, contact -> "contact-${contact.id}" },
-                            ) { _, contact ->
-                                ContactRow(
-                                    contact = contact,
-                                    shape = shape,
-                                    onCall = { viewModel.startCall(contact.number) },
+                            ContactsContentState.ERROR -> ListCenteredState {
+                                StateBadge(PhoneIconKind.Contacts)
+                                Spacer(Modifier.height(16.dp))
+                                Text("读取联系人失败", style = MaterialTheme.typography.titleMedium, color = palette.text)
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    state.contactsError.orEmpty(),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.muted,
+                                    textAlign = TextAlign.Center,
                                 )
+                                Spacer(Modifier.height(20.dp))
+                                PillButton(
+                                    label = "重试",
+                                    primary = true,
+                                    icon = PhoneIconKind.Check,
+                                    onClick = viewModel::retryContacts,
+                                )
+                            }
+
+                            ContactsContentState.EMPTY -> ListCenteredState {
+                                StateBadge(PhoneIconKind.Contacts)
+                                Spacer(Modifier.height(16.dp))
+                                Text("还没有联系人", style = MaterialTheme.typography.titleMedium, color = palette.text)
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    "系统通讯录中还没有保存联系人，保存后会显示在这里。",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.muted,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+
+                            ContactsContentState.NO_RESULT -> ListCenteredState {
+                                StateBadge(PhoneIconKind.Search)
+                                Spacer(Modifier.height(16.dp))
+                                Text("没有找到匹配的联系人", style = MaterialTheme.typography.titleMedium, color = palette.text)
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    "试试其他关键词：姓名、拼音首字母或号码片段。",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.muted,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Spacer(Modifier.height(20.dp))
+                                PillButton(
+                                    label = "清除搜索",
+                                    primary = false,
+                                    icon = PhoneIconKind.Close,
+                                    onClick = viewModel::clearContactsQuery,
+                                )
+                            }
+
+                            ContactsContentState.LIST -> {
+                                val contacts = state.filteredContacts
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(bottom = 110.dp),
+                                ) {
+                                    itemsIndexed(
+                                        items = contacts,
+                                        key = { _, contact -> "contact-${contact.id}" },
+                                    ) { index, contact ->
+                                        val animateIn = remember(contact.id) { animatedIds.add(contact.id) }
+                                        Reveal(
+                                            shown = true,
+                                            delayMs = minOf(index, 8) * 24,
+                                            fromHidden = animateIn,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            ContactRow(
+                                                contact = contact,
+                                                shape = PhoneShapes.groupedRow(
+                                                    first = index == 0,
+                                                    last = index == contacts.lastIndex,
+                                                ),
+                                                onCall = { viewModel.startCall(contact.number) },
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -186,19 +229,30 @@ fun ContactsScreen(
 @Composable
 private fun ContactRow(
     contact: PhoneContact,
-    shape: RoundedCornerShape,
+    shape: Shape,
     onCall: () -> Unit,
 ) {
     val palette = LocalPhonePalette.current
+    val haptics = rememberPhoneHaptics()
+    val interaction = remember { MutableInteractionSource() }
     val dialable = PhoneNumber.canDial(contact.number)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 2.dp)
             .height(62.dp)
+            .pressScale(interaction, pressedScale = 0.978f, enabled = dialable)
             .clip(shape)
             .background(palette.surface)
-            .clickable(enabled = dialable, onClick = onCall)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                enabled = dialable,
+                role = Role.Button,
+            ) {
+                haptics.tick()
+                onCall()
+            }
             .padding(start = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
