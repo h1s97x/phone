@@ -4,6 +4,45 @@ All notable changes to ZenKit Phone will be documented in this file.
 
 The format is based on Keep a Changelog.
 
+## [0.2.0] — 2026-12-29
+
+### Added
+
+- 视觉与动效升级（对标 ZenKit 首批 v2 标准）：
+  - `PhoneMotion`：统一动效时长（150 / 260 / 420 ms）与弹簧参数；`Modifier.pressScale` 按压回弹修饰符；`Reveal` 入场动效（淡入 + 上移归位，支持错峰延迟，列表项滚动回屏不重播）；`PhoneHaptics` / `rememberPhoneHaptics` 统一触感反馈（点按、切换、长按、确认、拒绝）。
+  - `PhoneComponents` 升级：`PillButton` / `FilterPill` / `RowCallButton` 加入按压缩放与触感，`PillButton` 主按钮带强调色投影、背景与文字颜色随启用状态过渡；`PhoneSearchField` 增加聚焦高亮描边与清空按钮按压反馈；新增 `StateBadge`（渐变圆形图标徽标）、`ListCenteredState`（空态 / 错误态缩放淡入）、`ScreenHeader`（标题 + 副标题）、`ListSectionHeader`（强调色竖条 + 数量）。
+  - `ListLoadingSkeleton`：列表加载骨架屏（1300 ms 线性流光、浅 / 深两套刷色、分组卡片圆角占位）。
+  - `ContactAvatar`：纵向渐变圆底 + 顶部高光 + 细描边。
+- 通话记录：同一号码、同一类型的连续记录合并为一行，副标题显示「共 N 次」并累加通话时长（`CallLogRules.merge` 与 `CallLogRules.subtitle`）；「未接」计数与筛选仍按原始记录统计。
+
+### Changed
+
+- 主题：`PhoneTheme` 重做配色层次——浅色强调色 `#1FB56B` / 深色 `#52C57F`，新增 `surfaceAlt`、`accentSoft`、`onAccentSoft`、`dangerSoft`、`hairline`、`scrim`、`shimmerBase`、`shimmerHighlight`；`PhoneShapes` 新增 `Card`（22dp）、`CardSmall`（18dp）、分组行 `groupedRow`（首尾 20dp / 组内 4dp）、`Pill`、`Control`（16dp）、`Menu`（20dp）；`PhoneTypography` 对齐 ZenKit 标准。
+- 拨号页：键盘按键改为 66dp 圆形卡片 + 按压回弹与触感；号码显示区与匹配姓名切换加入淡入 + 上下滑动过渡；联想列表改为分组卡片 + 错峰入场；拨打按钮随可拨状态变色并带投影；长按 0 输入 `+`、长按退格清空保留并补充触感。
+- 通话记录页：标题 + 计数副标题、搜索框、全部 / 未接胶囊、粘性日期分组头、分组卡片行（按压缩放 + 触感）；内容状态（加载骨架屏 / 错误重试 / 空 / 筛选无结果 / 列表）淡入切换；副标题统一由 `CallLogRules.subtitle` 生成并展示合并次数。
+- 联系人页：标题 / 搜索 / 分组卡片列表 / 状态视图同步升级，联系人行 62dp 按压回弹与触感。
+- 权限引导：权限检查中改为双圈扩散脉冲（1400 ms）；引导页图标投影 + 标题 / 描述 / 权限要点 / 按钮 / 备注依次错峰入场；被拒时展示「重新授权」与「前往系统设置」。
+- 底部胶囊导航：选中项底色与文字颜色过渡、图标弹性放大、按压缩放与触感；页签切换横向滑入淡入 + 退出淡出，并通过 `SaveableStateHolder` 保留各页签滚动状态；Snackbar 改为 18dp 圆角并适配深浅底色。
+- 单元测试：95 个（`CallLogRulesTest` 12 → 16，`PhoneViewModelTest` 28 → 29）。
+
+### Fixed
+
+- 深色模式冷启动闪屏为白底：新增 `values-night` 深色窗口主题与窗口背景色（浅色 `#E3E4E6` / 深色 `#1E1E20`），与 Compose 主题背景一致，首帧前不再闪白。
+
+### Verified
+
+- `:app:testDebugUnitTest`：95 个测试全部通过（新增 5 个用例：连续同号码同类型记录的合并 / 不同类型与未知号码不合并 / 乱序与短列表 / 副标题含类型、次数与时间；ViewModel 分组内连续记录合并与「仅未接」筛选）。
+- `:app:assembleDebug`：构建成功，`app/build/outputs/apk/debug/app-debug.apk`，大小 10,718,343 字节（约 10.2 MB）。
+- `aapt2 dump badging`：包名 `com.zenkit.phone`、版本 0.2.0 (2)、targetSdk 36、应用名「电话」、启动 Activity `com.zenkit.phone.MainActivity`、自适应图标 `res/mipmap-anydpi-v26/ic_launcher.xml`，权限 `READ_CALL_LOG` / `READ_CONTACTS` / `CALL_PHONE`（无 `INTERNET`）。
+
+### Not yet verified / Known limitations
+
+- 本轮按排期只做代码、单测与构建验证，未上机实测（模拟器实测留待统一安排）：`TODO.md` P0 的标签页切换与返回键、权限引导与系统弹窗、真实通话记录 / 联系人数据与筛选、`ACTION_CALL` / `ACTION_DIAL` 兜底、深色模式、横屏 / 超大字体 / 不同分辨率、桌面图标，以及按压回弹、错峰入场、脉冲、骨架屏等动效的实际观感均未在设备上确认。
+- 通话记录只合并同一号码、同一类型的连续记录，不同类型或中间夹有其他号码的记录不合并；一次最多读取 500 条，不支持删除单条记录。
+- 拼音仅首字母（GB2312 一级字库），不支持全拼、首字母子串与多音字纠错；生僻字 / 繁体字首字母无法识别；联系人每个只显示首选号码。
+- 非默认拨号应用（不声明 `ROLE_DIALER`），无通话中界面、双卡选择、来电归属地、拦截名单 / 语音信箱管理。
+- 仅 debug 构建，无 release 签名与 CI 产物；未做 Compose UI 仪器化测试。
+
 ## [0.1.0] — 2026-12-28
 
 ### Added
