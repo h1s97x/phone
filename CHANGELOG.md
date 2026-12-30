@@ -6,6 +6,22 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+## [0.0.4] - 2026-12-31
+
+### Added
+
+- 通话记录合并明细：合并行保留每次通话的系统记录 id、时间与时长（`CallLogCall`），右侧新增圆形展开 / 收起按钮，展开后按时间倒序列出每次通话时间与「通话 X 分 Y 秒」/「未接来电」；长按详情弹层同步展示「通话明细」列表并支持内容滚动；单条未合并记录保持原样。
+- 联系人 A-Z 索引与快速滚动：新增纯 Kotlin `ContactIndex`，按姓名拼音首字母分为 A-Z 分组（非字母 / 数字归入 `#`），收藏联系人集中在顶部「收藏」分组；联系人列表使用吸顶分组头，右侧 24dp 索引栏列出 A-Z / `#`，支持点按与按住上下拖动快速跳转，触发触感反馈，当前分组字母高亮并在屏幕中央短暂显示；搜索词或联系人加载状态变化时自动回到列表顶部。
+
+### Changed
+
+- 通话记录合并规则保持原有累计时长与次数语义，同时保留逐次明细供展开与详情查看；单条记录与既有构造方式保持兼容（`calls` 默认空列表，回退为当前记录本身）。
+- 联系人搜索 / 排序结果改为按 `ContactIndex.sections` 输出分组，收藏联系人不再重复出现在字母分组中。
+
+### 验证
+
+- 单元测试 163 个全部通过（0 失败 / 0 跳过；155 → 163，新增 8 个：`CallLogRulesTest` 合并明细保留且最新优先 / 单条回退 1 个、逐次时间与详情文案（含未接来电）1 个；`PhoneViewModelTest` 合并后保留每次通话明细 1 个；新增 `ContactIndexTest` 5 个，覆盖首字母映射、收藏置顶与 A-Z / `#` 分组、空列表 / 全收藏 / 同字母排序、分组偏移与字母索引映射、可见项反查分组）；`:app:testDebugUnitTest`、`:app:assembleDebug`、`:app:ktlintCheck` 均通过；`app/build/outputs/apk/debug/app-debug.apk` 大小 10,865,799 字节（约 10.4 MB），SHA-256 `d98c76a438b32c6e67a4db77e446d8b99f564425ef16fffe31b68444edefe5ad`，版本 `0.0.4`（`VERSION_CODE=4`）；`aapt2 dump badging` 确认包名 `com.zenkit.phone`、targetSdk 36、应用名「电话」、权限 `READ_CALL_LOG` / `READ_CONTACTS` / `CALL_PHONE`（无 `INTERNET`）；未在真机 / 模拟器上实测。
+
 ## [0.0.3] - 2026-12-31
 
 ### Added
