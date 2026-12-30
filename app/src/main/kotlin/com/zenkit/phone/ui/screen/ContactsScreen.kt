@@ -6,15 +6,19 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,27 +27,36 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.zenkit.phone.domain.contacts.ContactIndex
 import com.zenkit.phone.domain.format.PhoneNumber
 import com.zenkit.phone.domain.model.PhoneContact
 import com.zenkit.phone.ui.PermissionUiState
@@ -54,6 +67,7 @@ import com.zenkit.phone.ui.components.AppIcon
 import com.zenkit.phone.ui.components.ContactAvatar
 import com.zenkit.phone.ui.components.ListCenteredState
 import com.zenkit.phone.ui.components.ListLoadingSkeleton
+import com.zenkit.phone.ui.components.ListSectionHeader
 import com.zenkit.phone.ui.components.PhoneIconKind
 import com.zenkit.phone.ui.components.PhoneSearchField
 import com.zenkit.phone.ui.components.PillButton
@@ -66,9 +80,12 @@ import com.zenkit.phone.ui.components.pressScale
 import com.zenkit.phone.ui.components.rememberPhoneHaptics
 import com.zenkit.phone.ui.theme.LocalPhonePalette
 import com.zenkit.phone.ui.theme.PhoneShapes
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 private enum class ContactsContentState { LOADING, ERROR, EMPTY, NO_RESULT, LIST }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ContactsScreen(
     state: PhoneUiState,
@@ -81,6 +98,12 @@ fun ContactsScreen(
     val animatedIds = remember { hashSetOf<Long>() }
     var pickerContact by remember { mutableStateOf<PhoneContact?>(null) }
     var fallbackContact by remember { mutableStateOf<PhoneContact?>(null) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val haptics = rememberPhoneHaptics()
+    var railHeight by remember { mutableStateOf(0) }
+    var railPulse by remember { mutableStateOf<Char?>(null) }
+    var railJob by remember { mutableStateOf<Job?>(null) }
     val openContact: (PhoneContact) -> Unit = { contact ->
         if (!PhoneIntents.openContact(context, contact)) fallbackContact = contact
     }
@@ -91,6 +114,19 @@ fun ContactsScreen(
         state.contacts.isEmpty() -> ContactsContentState.EMPTY
         state.filteredContacts.isEmpty() -> ContactsContentState.NO_RESULT
         else -> ContactsContentState.LIST
+    }
+    val sections = remember(state.filteredContacts) { ContactIndex.sections(state.filteredContacts) }
+    val headerOffsets = remember(sections) { ContactIndex.headerOffsets(sections) }
+    val hasIndex = remember(sections) {
+        sections.any { it.title.length == 1 && it.title[0] in ContactIndex.LETTERS }
+    }
+    val visibleSectionTitle by remember(sections, listState) {
+        derivedStateOf { ContactIndex.sectionAt(sections, listState.firstVisibleItemIndex)?.title }
+    }
+    val activeRailLetter = railPulse ?: visibleSectionTitle?.singleOrNull()?.takeIf { it in ContactIndex.LETTERS }
+
+    LaunchedEffect(state.contactsQuery, state.contactsLoaded) {
+        if (state.filteredContacts.isNotEmpty()) listState.scrollToItem(0)
     }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -225,36 +261,164 @@ fun ContactsScreen(
                             }
 
                             ContactsContentState.LIST -> {
-                                val contacts = state.filteredContacts
-                                LazyColumn(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(bottom = 110.dp),
-                                ) {
-                                    itemsIndexed(
-                                        items = contacts,
-                                        key = { _, contact -> "contact-${contact.id}" },
-                                    ) { index, contact ->
-                                        val animateIn = remember(contact.id) { animatedIds.add(contact.id) }
-                                        Reveal(
-                                            shown = true,
-                                            delayMs = minOf(index, 8) * 24,
-                                            fromHidden = animateIn,
-                                            modifier = Modifier.fillMaxWidth(),
+                                Box(Modifier.fillMaxSize()) {
+                                    LazyColumn(
+                                        state = listState,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentPadding = PaddingValues(
+                                            bottom = 110.dp,
+                                            end = if (hasIndex) 22.dp else 0.dp,
+                                        ),
+                                    ) {
+                                        sections.forEach { section ->
+                                            stickyHeader(key = "contact-header-${section.title}") {
+                                                ListSectionHeader(
+                                                    title = section.title,
+                                                    count = section.contacts.size,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .background(palette.background),
+                                                )
+                                            }
+                                            itemsIndexed(
+                                                items = section.contacts,
+                                                key = { _, contact -> "contact-${contact.id}" },
+                                            ) { index, contact ->
+                                                val animateIn = remember(contact.id) { animatedIds.add(contact.id) }
+                                                Reveal(
+                                                    shown = true,
+                                                    delayMs = minOf(index, 8) * 24,
+                                                    fromHidden = animateIn,
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                ) {
+                                                    ContactRow(
+                                                        contact = contact,
+                                                        shape = PhoneShapes.groupedRow(
+                                                            first = index == 0,
+                                                            last = index == section.contacts.lastIndex,
+                                                        ),
+                                                        onCall = {
+                                                            if (contact.numbers.size > 1) {
+                                                                pickerContact = contact
+                                                            } else {
+                                                                viewModel.startCall(contact.number)
+                                                            }
+                                                        },
+                                                        onOpenContact = { openContact(contact) },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if (hasIndex) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.CenterEnd)
+                                                .fillMaxHeight()
+                                                .padding(top = 8.dp, bottom = 8.dp, end = 2.dp),
                                         ) {
-                                            ContactRow(
-                                                contact = contact,
-                                                shape = PhoneShapes.groupedRow(
-                                                    first = index == 0,
-                                                    last = index == contacts.lastIndex,
-                                                ),
-                                                onCall = {
-                                                    if (contact.numbers.size > 1) {
-                                                        pickerContact = contact
-                                                    } else {
-                                                        viewModel.startCall(contact.number)
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxHeight()
+                                                    .width(24.dp)
+                                                    .clip(PhoneShapes.Pill)
+                                                    .background(palette.surfaceAlt.copy(alpha = 0.72f))
+                                                    .onSizeChanged { railHeight = it.height }
+                                                    .pointerInput(sections, listState) {
+                                                        var lastLetter: Char? = null
+                                                        fun selectAt(y: Float) {
+                                                            if (railHeight <= 0) return
+                                                            val index = ((y / railHeight) * ContactIndex.LETTERS.size)
+                                                                .toInt()
+                                                                .coerceIn(0, ContactIndex.LETTERS.lastIndex)
+                                                            val letter = ContactIndex.LETTERS[index]
+                                                            val target = ContactIndex.letterHeaderIndex(sections, letter)
+                                                            if (target < 0) return
+                                                            if (letter != lastLetter) {
+                                                                lastLetter = letter
+                                                                railPulse = letter
+                                                                haptics.tick()
+                                                                railJob?.cancel()
+                                                                railJob = scope.launch {
+                                                                    listState.scrollToItem(target)
+                                                                }
+                                                            }
+                                                        }
+                                                        awaitEachGesture {
+                                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                                            selectAt(down.position.y)
+                                                            down.consume()
+                                                            while (true) {
+                                                                val event = awaitPointerEvent()
+                                                                val change = event.changes
+                                                                    .firstOrNull { it.id == down.id } ?: break
+                                                                if (!change.pressed) break
+                                                                selectAt(change.position.y)
+                                                                change.consume()
+                                                            }
+                                                            lastLetter = null
+                                                            railPulse = null
+                                                        }
+                                                    },
+                                            ) {
+                                                ContactIndex.LETTERS.forEach { letter ->
+                                                    val available = headerOffsets.containsKey(letter.toString())
+                                                    val active = activeRailLetter == letter
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .fillMaxWidth()
+                                                            .semantics {
+                                                                contentDescription = "跳转到 $letter 分组"
+                                                            },
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        if (active) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(18.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(palette.accent),
+                                                            )
+                                                        }
+                                                        Text(
+                                                            text = letter.toString(),
+                                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                                fontSize = 10.sp,
+                                                                fontWeight = if (active) {
+                                                                    FontWeight.Bold
+                                                                } else {
+                                                                    FontWeight.Medium
+                                                                },
+                                                            ),
+                                                            color = when {
+                                                                active -> palette.onAccent
+                                                                available -> palette.muted
+                                                                else -> palette.muted.copy(alpha = 0.28f)
+                                                            },
+                                                        )
                                                     }
-                                                },
-                                                onOpenContact = { openContact(contact) },
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    railPulse?.let { letter ->
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.Center)
+                                                .size(64.dp)
+                                                .clip(CircleShape)
+                                                .background(palette.accent.copy(alpha = 0.92f)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = letter.toString(),
+                                                style = MaterialTheme.typography.headlineLarge.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                ),
+                                                color = palette.onAccent,
                                             )
                                         }
                                     }
