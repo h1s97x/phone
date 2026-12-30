@@ -6,8 +6,9 @@ package com.zenkit.phone.domain.index
  *
  * 常见姓氏多音字（如「曾」「单」「解」「仇」「区」「查」「乐」及复姓「尉迟」「长孙」等）
  * 仅在姓名开头按姓氏读音覆盖首字母与全拼；其余位置仍取 GB2312 默认读音。
- * 局限（已在 README 说明）：未收录的普通多音字取常用读音；GB2312 二级字库（生僻字）
- * 无法判定首字母，归入 `#`。
+ * 通过 [PinyinExtras] 将常见繁体字映射到简体字，并补充常见生僻姓名字的全拼。
+ * 局限（已在 README 说明）：未收录的普通多音字取常用读音；未收录的 GB2312 二级字库
+ * 生僻字与繁体字无法判定首字母，归入 `#`。
  */
 object Pinyin {
 
@@ -106,13 +107,16 @@ object Pinyin {
     private fun surnameReadingOf(text: String): SurnameReading? {
         val start = text.indexOfFirst { !it.isWhitespace() }
         if (start < 0) return null
+        val first = simplify(text[start])
         if (start + 1 < text.length) {
-            val pair = "${text[start]}${text[start + 1]}"
+            val pair = "$first${simplify(text[start + 1])}"
             COMPOUND_SURNAMES[pair]?.let { return SurnameReading(start, it) }
         }
-        val single = SURNAME_SYLLABLES[text[start]] ?: return null
+        val single = SURNAME_SYLLABLES[first] ?: return null
         return SurnameReading(start, listOf(single))
     }
+
+    private fun simplify(ch: Char): Char = PinyinExtras.TRADITIONAL_TO_SIMPLIFIED[ch] ?: ch
 
     /** 姓名首字符的拼音首字母（支持常见姓氏多音字）；非汉字 / 无法判定返回 `#`。 */
     fun surnameInitialOf(name: String): Char {
@@ -131,7 +135,9 @@ object Pinyin {
         if (ch in 'A'..'Z') return ch
         if (ch in 'a'..'z') return ch.uppercaseChar()
         if (!isCjk(ch)) return '#'
-        val code = gbkCode(ch)
+        val simplified = simplify(ch)
+        PinyinExtras.EXTRA_SYLLABLES[simplified]?.let { return it.first().uppercaseChar() }
+        val code = gbkCode(simplified)
         if (code <= 0) return '#'
         if (code < boundaryCodes[0] || code > GB2312_LEVEL1_END) return '#'
         var index = 0
@@ -162,10 +168,12 @@ object Pinyin {
         }
     }
 
-    /** 单字全拼（无声调）；非 GB2312 一级汉字或无法判定时返回 null。 */
+    /** 单字全拼（无声调）；支持扩展字表与繁体映射，仍无法判定时返回 null。 */
     fun syllableOf(ch: Char): String? {
         if (!isCjk(ch)) return null
-        val code = gbkCode(ch)
+        val simplified = simplify(ch)
+        PinyinExtras.EXTRA_SYLLABLES[simplified]?.let { return it }
+        val code = gbkCode(simplified)
         val codes = PinyinSyllables.CODES
         if (code < codes[0] || code > GB2312_LEVEL1_END) return null
         var low = 0

@@ -29,9 +29,15 @@ class PinyinTest {
     }
 
     @Test
-    fun rareCharactersOutsideLevelOneFallBackToHash() {
-        // 「鑫」在 GB2312 二级字库，无法按一级字库边界判定首字母。
-        assertEquals('#', Pinyin.initialOf('鑫'))
+    fun rareCharactersUseExtraTableAndUnknownStillFallBackToHash() {
+        // 「鑫」「祎」不在 GB2312 一级字库或读音不适用，由扩展字表覆盖。
+        assertEquals('X', Pinyin.initialOf('鑫'))
+        assertEquals("xin", Pinyin.syllableOf('鑫'))
+        assertEquals('Y', Pinyin.initialOf('祎'))
+        assertEquals("yi", Pinyin.syllableOf('祎'))
+        // 「丂」仍未收录，保持回落。
+        assertEquals('#', Pinyin.initialOf('丂'))
+        assertEquals(null, Pinyin.syllableOf('丂'))
     }
 
     @Test
@@ -47,8 +53,9 @@ class PinyinTest {
     }
 
     @Test
-    fun initialsSkipsUnmappableRareCharacters() {
-        assertEquals("Z", Pinyin.initials("张鑫"))
+    fun initialsHandlesRareCharactersAndSkipsUnmappableOnes() {
+        assertEquals("ZX", Pinyin.initials("张鑫"))
+        assertEquals("Z", Pinyin.initials("张丂"))
     }
 
     @Test
@@ -61,7 +68,8 @@ class PinyinTest {
         assertEquals("wu", Pinyin.syllableOf('五'))
         assertEquals("a", Pinyin.syllableOf('啊'))
         assertEquals("za", Pinyin.syllableOf('匝'))
-        assertEquals(null, Pinyin.syllableOf('鑫'))
+        assertEquals("xin", Pinyin.syllableOf('鑫'))
+        assertEquals(null, Pinyin.syllableOf('丂'))
         assertEquals(null, Pinyin.syllableOf('1'))
     }
 
@@ -71,7 +79,8 @@ class PinyinTest {
         assertEquals("lisi", Pinyin.fullPinyin("李四"))
         assertEquals("zhangsan", Pinyin.fullPinyin("张 三 138"))
         assertEquals("alice", Pinyin.fullPinyin("Alice"))
-        assertEquals("zhang", Pinyin.fullPinyin("张鑫"))
+        assertEquals("zhangxin", Pinyin.fullPinyin("张鑫"))
+        assertEquals("zhang", Pinyin.fullPinyin("张丂"))
         assertEquals("", Pinyin.fullPinyin("13800138000"))
         assertEquals("", Pinyin.fullPinyin("   "))
     }
@@ -142,5 +151,37 @@ class PinyinTest {
         assertEquals('#', Pinyin.surnameInitialOf("123"))
         assertEquals('#', Pinyin.surnameInitialOf("   "))
         assertEquals('#', Pinyin.surnameInitialOf(""))
+    }
+
+    @Test
+    fun traditionalCharactersMapToSimplifiedPinyin() {
+        assertEquals("ZS", Pinyin.initials("張三"))
+        assertEquals("zhangsan", Pinyin.fullPinyin("張三"))
+        assertEquals('L', Pinyin.initialOf('劉'))
+        assertEquals("liu", Pinyin.syllableOf('劉'))
+        assertEquals('X', Pinyin.initialOf('謝'))
+        assertEquals('Y', Pinyin.initialOf('鈺'))
+        assertEquals("yu", Pinyin.syllableOf('鈺'))
+        assertEquals("YM", Pinyin.initials("鈺明"))
+        assertEquals("yuming", Pinyin.fullPinyin("鈺明"))
+        // 繁体姓氏 / 复姓先映射为简体，再套用姓氏多音字读音。
+        assertEquals("QH", Pinyin.initials("仇華"))
+        assertEquals("qiuhua", Pinyin.fullPinyin("仇華"))
+        assertEquals("ZSM", Pinyin.initials("長孫明"))
+        assertEquals("zhangsunming", Pinyin.fullPinyin("長孫明"))
+        assertEquals("YCM", Pinyin.initials("尉遲明"))
+        assertEquals("yuchiming", Pinyin.fullPinyin("尉遲明"))
+        assertEquals('O', Pinyin.surnameInitialOf("區明"))
+        assertEquals("ouming", Pinyin.fullPinyin("區明"))
+    }
+
+    @Test
+    fun extraNameCharactersSupportInitialsAndFullPinyin() {
+        assertEquals("XMY", Pinyin.initials("鑫淼焱"))
+        assertEquals("xinmiaoyan", Pinyin.fullPinyin("鑫淼焱"))
+        assertEquals("ZY", Pinyin.initials("喆玥"))
+        assertEquals("zheyue", Pinyin.fullPinyin("喆玥"))
+        assertEquals('Z', Pinyin.initialOf('喆'))
+        assertEquals('Y', Pinyin.initialOf('玥'))
     }
 }

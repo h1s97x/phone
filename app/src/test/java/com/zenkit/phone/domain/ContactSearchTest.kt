@@ -58,6 +58,21 @@ class ContactSearchTest {
     }
 
     @Test
+    fun searchByTraditionalAndRareCharacterPinyin() {
+        val list = listOf(
+            PhoneContact(1, "張三", "13600000001"),
+            PhoneContact(2, "鑫淼", "13600000002"),
+            PhoneContact(3, "鈺明", "13600000003"),
+        )
+        assertEquals(listOf("張三"), ContactSearch.filter(list, "zs").map { it.name })
+        assertEquals(listOf("張三"), ContactSearch.filter(list, "zhang").map { it.name })
+        assertEquals(listOf("鑫淼"), ContactSearch.filter(list, "xm").map { it.name })
+        assertEquals(listOf("鑫淼"), ContactSearch.filter(list, "xinmiao").map { it.name })
+        assertEquals(listOf("鈺明"), ContactSearch.filter(list, "ym").map { it.name })
+        assertEquals(listOf("鈺明"), ContactSearch.filter(list, "yuming").map { it.name })
+    }
+
+    @Test
     fun searchByFullPinyinPrefix() {
         assertEquals(listOf("张三"), ContactSearch.filter(contacts, "zhangsan").map { it.name })
         assertEquals(listOf("张三"), ContactSearch.filter(contacts, "zhang").map { it.name })
