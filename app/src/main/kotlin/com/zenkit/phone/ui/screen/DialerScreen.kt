@@ -80,7 +80,9 @@ fun DialerScreen(
     val palette = LocalPhonePalette.current
     val haptics = rememberPhoneHaptics()
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val canDial = DialerInput.canDial(state.dialInput)
+    val numberReady = canDial && PhoneNumber.isStandardLength(state.dialInput)
     val animatedIds = remember { hashSetOf<Long>() }
     var fallbackContact by remember { mutableStateOf<PhoneContact?>(null) }
 
@@ -154,6 +156,28 @@ fun DialerScreen(
             }
         }
 
+        DialQuickActions(
+            numberReady = numberReady,
+            onPaste = {
+                // 仅在用户点击时读取剪贴板，避免启动与输入过程中后台读取。
+                viewModel.onPasteNumber(clipboard.getText()?.text.orEmpty())
+            },
+            onAddContact = {
+                if (!PhoneIntents.addContact(context, state.dialInput)) {
+                    viewModel.notify("没有可用的通讯录应用")
+                }
+            },
+            onSendSms = {
+                if (!PhoneIntents.sendSms(context, state.dialInput)) {
+                    viewModel.notify("没有可用的短信应用")
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 8.dp),
+        )
+
         DialPad(
             modifier = Modifier
                 .fillMaxWidth()
@@ -195,6 +219,92 @@ fun DialerScreen(
             },
             onNotify = viewModel::notify,
             onDismiss = { fallbackContact = null },
+        )
+    }
+}
+
+@Composable
+private fun DialQuickActions(
+    numberReady: Boolean,
+    onPaste: () -> Unit,
+    onAddContact: () -> Unit,
+    onSendSms: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        DialQuickAction(
+            label = "粘贴",
+            icon = PhoneIconKind.Clipboard,
+            enabled = true,
+            onClick = onPaste,
+            modifier = Modifier.weight(1f),
+        )
+        DialQuickAction(
+            label = "新建联系人",
+            icon = PhoneIconKind.PersonAdd,
+            enabled = numberReady,
+            onClick = onAddContact,
+            modifier = Modifier.weight(1f),
+        )
+        DialQuickAction(
+            label = "发短信",
+            icon = PhoneIconKind.Message,
+            enabled = numberReady,
+            onClick = onSendSms,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun DialQuickAction(
+    label: String,
+    icon: PhoneIconKind,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalPhonePalette.current
+    val haptics = rememberPhoneHaptics()
+    val interaction = remember { MutableInteractionSource() }
+    val content = if (enabled) palette.text else palette.muted.copy(alpha = 0.45f)
+    Row(
+        modifier = modifier
+            .height(34.dp)
+            .pressScale(interaction, pressedScale = 0.95f, enabled = enabled)
+            .clip(PhoneShapes.Pill)
+            .background(palette.surface)
+            .border(1.dp, palette.hairline, PhoneShapes.Pill)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                role = Role.Button,
+            ) {
+                haptics.tick()
+                onClick()
+            }
+            .padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppIcon(
+            kind = icon,
+            contentDescription = null,
+            modifier = Modifier.size(15.dp),
+            tint = content,
+            strokeWidth = 1.8.dp,
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, lineHeight = 14.sp),
+            color = content,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
         )
     }
 }

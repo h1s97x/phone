@@ -41,6 +41,7 @@ enum class PhoneIconKind {
     PersonAdd,
     Star,
     Copy,
+    Clipboard,
     Message,
     ChevronRight,
     Edit,
@@ -256,6 +257,25 @@ fun AppIcon(
                     cornerRadius = CornerRadius(2f * scale, 2f * scale),
                     style = lineStyle,
                 )
+            }
+
+            PhoneIconKind.Clipboard -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = pt(5f, 5.2f),
+                    size = Size(14f * scale, 15f * scale),
+                    cornerRadius = CornerRadius(2.4f * scale, 2.4f * scale),
+                    style = lineStyle,
+                )
+                drawRoundRect(
+                    color = tint,
+                    topLeft = pt(8.6f, 3.2f),
+                    size = Size(6.8f * scale, 4f * scale),
+                    cornerRadius = CornerRadius(1.4f * scale, 1.4f * scale),
+                    style = lineStyle,
+                )
+                line(8.6f, 11.2f, 15.4f, 11.2f)
+                line(8.6f, 14.8f, 13.4f, 14.8f)
             }
 
             PhoneIconKind.Message -> {

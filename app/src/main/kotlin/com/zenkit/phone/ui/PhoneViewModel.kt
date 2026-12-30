@@ -164,6 +164,20 @@ class PhoneViewModel(
         updateDialInput(target)
     }
 
+    /**
+     * 粘贴剪贴板号码：仅接受 [DialerInput.pastedNumber] 校验通过的常规号码，
+     * 合法时替换拨号盘输入并刷新联想；为空或不合法的内容只提示，不修改当前输入。
+     */
+    fun onPasteNumber(raw: String) {
+        val pasted = DialerInput.pastedNumber(raw)
+        if (pasted == null) {
+            notify(if (raw.isBlank()) "剪贴板为空" else "剪贴板没有可粘贴的号码")
+            return
+        }
+        updateDialInput(pasted)
+        notify("已粘贴号码")
+    }
+
     private fun updateDialInput(value: String) {
         updateState {
             it.copy(

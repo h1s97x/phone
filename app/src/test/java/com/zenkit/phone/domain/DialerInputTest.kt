@@ -5,6 +5,7 @@ import com.zenkit.phone.domain.dialer.DialerInput
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DialerInputTest {
@@ -69,6 +70,26 @@ class DialerInputTest {
         assertTrue(DialerInput.canDial("*100#"))
         assertFalse(DialerInput.canDial(""))
         assertFalse(DialerInput.canDial("#"))
+    }
+
+    @Test
+    fun pastedNumberAcceptsFormattedPhoneNumbersOnly() {
+        assertEquals("13800138000", DialerInput.pastedNumber("13800138000"))
+        assertEquals("13800138000", DialerInput.pastedNumber(" 138 0013 8000 "))
+        assertEquals("+8613800138000", DialerInput.pastedNumber(" +86 138-0013-8000 "))
+        assertEquals("01088886666", DialerInput.pastedNumber("(010) 8888-6666"))
+        assertEquals("008613800138000", DialerInput.pastedNumber("0086 138 0013 8000"))
+
+        assertNull(DialerInput.pastedNumber(""))
+        assertNull(DialerInput.pastedNumber("   "))
+        assertNull(DialerInput.pastedNumber("+"))
+        assertNull(DialerInput.pastedNumber("1234"))
+        assertNull(DialerInput.pastedNumber("1380013800012345"))
+        assertNull(DialerInput.pastedNumber("13800138000."))
+        assertNull(DialerInput.pastedNumber("abc13800138000"))
+        assertNull(DialerInput.pastedNumber("电话 13800138000"))
+        assertNull(DialerInput.pastedNumber("13800138000\n13900139000"))
+        assertNull(DialerInput.pastedNumber("*100#"))
     }
 
     @Test

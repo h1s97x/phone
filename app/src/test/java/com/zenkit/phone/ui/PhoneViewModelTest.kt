@@ -478,6 +478,41 @@ class PhoneViewModelTest {
         assertEquals(PhoneTab.CONTACTS, viewModel.state.value.tab)
     }
 
+    // ---------- 拨号盘粘贴 ----------
+
+    @Test
+    fun pasteNumberReplacesInputRefreshesMatchesAndNotifies() {
+        permissions.contacts = true
+        repo.contacts = listOf(PhoneContact(1, "张三", "13800138000"))
+        viewModel.onResume()
+        viewModel.onDigit('9')
+        events.clear()
+
+        viewModel.onPasteNumber(" +86 138-0013-8000 ")
+
+        val state = viewModel.state.value
+        assertEquals("+8613800138000", state.dialInput)
+        assertEquals(listOf("张三"), state.dialMatches.map { it.name })
+        assertEvents(PhoneEvent.Message("已粘贴号码"))
+    }
+
+    @Test
+    fun pasteNumberRejectsBlankAndInvalidTextWithoutChangingInput() {
+        viewModel.onDigit('1')
+        viewModel.onDigit('2')
+
+        viewModel.onPasteNumber("   ")
+        viewModel.onPasteNumber("张三 13800138000")
+        viewModel.onPasteNumber("1234")
+
+        assertEquals("12", viewModel.state.value.dialInput)
+        assertEvents(
+            PhoneEvent.Message("剪贴板为空"),
+            PhoneEvent.Message("剪贴板没有可粘贴的号码"),
+            PhoneEvent.Message("剪贴板没有可粘贴的号码"),
+        )
+    }
+
     // ---------- 通话记录筛选 ----------
 
     @Test
