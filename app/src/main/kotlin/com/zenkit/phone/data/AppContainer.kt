@@ -6,4 +6,5 @@ import android.content.Context
 class AppContainer(context: Context) {
     val repository: PhoneRepository = SystemPhoneRepository(context)
     val permissions: PermissionGateway = AndroidPermissionGateway(context)
+    val speedDialStore: SpeedDialStore = SharedPreferencesSpeedDialStore(context)
 }

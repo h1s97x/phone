@@ -7,14 +7,17 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.zenkit.phone.data.InMemorySpeedDialStore
 import com.zenkit.phone.data.PermissionGateway
 import com.zenkit.phone.data.PhoneRepository
+import com.zenkit.phone.data.SpeedDialStore
 import com.zenkit.phone.domain.calllog.CallCoordinator
 import com.zenkit.phone.domain.calllog.CallLogRules
 import com.zenkit.phone.domain.calllog.CallPlan
 import com.zenkit.phone.domain.contacts.ContactSearch
 import com.zenkit.phone.domain.dialer.DialMatcher
 import com.zenkit.phone.domain.dialer.DialerInput
+import com.zenkit.phone.domain.dialer.QuickDial
 import com.zenkit.phone.domain.format.PhoneNumber
 import com.zenkit.phone.domain.model.PhoneContact
 import com.zenkit.phone.permissions.PhonePermissions
@@ -47,6 +50,7 @@ class PhoneViewModel(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val externalScope: CoroutineScope? = null,
     private val savedState: SavedStateHandle? = null,
+    private val speedDialStore: SpeedDialStore = InMemorySpeedDialStore(),
 ) : ViewModel() {
 
     private val scope: CoroutineScope get() = externalScope ?: viewModelScope
@@ -62,7 +66,8 @@ class PhoneViewModel(
     private var pendingCall: String? = savedState?.readString(PhoneSavedState.PENDING_CALL)
 
     private fun restoreState(): PhoneUiState {
-        val handle = savedState ?: return PhoneUiState()
+        val quickDials = loadQuickDials()
+        val handle = savedState ?: return PhoneUiState(quickDials = quickDials)
         val tab = handle.readString(PhoneSavedState.TAB)
             ?.let { name -> PhoneTab.entries.firstOrNull { it.name == name } }
             ?: PhoneTab.DIALER
@@ -76,8 +81,16 @@ class PhoneViewModel(
             missedOnly = handle.readBoolean(PhoneSavedState.MISSED_ONLY) ?: false,
             contactsQuery = handle.readString(PhoneSavedState.CONTACTS_QUERY).orEmpty(),
             callLogLimit = limit,
+            quickDials = quickDials,
         )
     }
+
+    private fun loadQuickDials(): Map<Char, String> = speedDialStore.load()
+        .mapNotNull { (slot, number) ->
+            if (!QuickDial.isSlot(slot)) return@mapNotNull null
+            QuickDial.normalize(number)?.let { slot to it }
+        }
+        .toMap()
 
     private fun updateState(transform: (PhoneUiState) -> PhoneUiState) {
         val next = _state.updateAndGet(transform)
@@ -148,6 +161,35 @@ class PhoneViewModel(
 
     fun onZeroLongPress() {
         updateDialInput(DialerInput.longPressZero(_state.value.dialInput))
+    }
+
+    /** 保存快速拨号 / 语音信箱绑定（长按键盘 1–9 打开的弹窗）。 */
+    fun setQuickDial(slot: Char, raw: String): Boolean {
+        if (!QuickDial.isSlot(slot)) return false
+        val number = QuickDial.normalize(raw)
+        if (number == null) {
+            notify("号码无效，无法保存")
+            return false
+        }
+        speedDialStore.put(slot, number)
+        updateState { it.copy(quickDials = it.quickDials + (slot to number)) }
+        notify("已设置${QuickDial.title(slot)}")
+        return true
+    }
+
+    /** 清除快速拨号 / 语音信箱绑定。 */
+    fun clearQuickDial(slot: Char) {
+        if (!QuickDial.isSlot(slot) || slot !in _state.value.quickDials) return
+        speedDialStore.put(slot, null)
+        updateState { it.copy(quickDials = it.quickDials - slot) }
+        notify("已清除${QuickDial.title(slot)}")
+    }
+
+    /** 拨打已绑定的快速拨号号码；未绑定时返回 false。 */
+    fun startQuickDial(slot: Char): Boolean {
+        val number = _state.value.quickDials[slot] ?: return false
+        startCall(number)
+        return true
     }
 
     fun onBackspace() {
@@ -446,13 +488,18 @@ class PhoneViewModel(
     }
 
     companion object {
-        fun factory(repository: PhoneRepository, permissions: PermissionGateway): ViewModelProvider.Factory =
+        fun factory(
+            repository: PhoneRepository,
+            permissions: PermissionGateway,
+            speedDialStore: SpeedDialStore,
+        ): ViewModelProvider.Factory =
             viewModelFactory {
                 initializer {
                     PhoneViewModel(
                         repository = repository,
                         permissions = permissions,
                         savedState = createSavedStateHandle(),
+                        speedDialStore = speedDialStore,
                     )
                 }
             }

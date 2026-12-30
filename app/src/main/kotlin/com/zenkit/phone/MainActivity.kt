@@ -13,7 +13,7 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: PhoneViewModel by viewModels {
         val container = (application as PhoneApplication).container
-        PhoneViewModel.factory(container.repository, container.permissions)
+        PhoneViewModel.factory(container.repository, container.permissions, container.speedDialStore)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

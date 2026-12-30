@@ -1,6 +1,7 @@
 package com.zenkit.phone.ui
 
 import androidx.lifecycle.SavedStateHandle
+import com.zenkit.phone.data.InMemorySpeedDialStore
 import com.zenkit.phone.data.PermissionGateway
 import com.zenkit.phone.data.PhoneRepository
 import com.zenkit.phone.domain.calllog.CallLogRules
@@ -71,6 +72,7 @@ class PhoneViewModelTest {
     private val now: Long = millis(2026, 12, 28, 10, 0)
     private val repo = FakeRepository()
     private val permissions = FakePermissions()
+    private val speedDialStore = InMemorySpeedDialStore()
     private val scope = CoroutineScope(Dispatchers.Unconfined)
     private val events = mutableListOf<PhoneEvent>()
     private lateinit var viewModel: PhoneViewModel
@@ -100,6 +102,7 @@ class PhoneViewModelTest {
             nowMillis = { now },
             ioDispatcher = Dispatchers.Unconfined,
             externalScope = scope,
+            speedDialStore = speedDialStore,
         )
         collectJob = scope.launch {
             viewModel.events.collect { events += it }
@@ -961,6 +964,64 @@ class PhoneViewModelTest {
         assertEquals(setOf("张三", "李四"), state.dialMatches.map { it.name }.toSet())
         assertEquals("ls", state.contactsQuery)
         assertEquals("1", state.dialInput)
+    }
+
+    @Test
+    fun quickDialSetClearAndPersistence() {
+        assertEquals("", viewModel.state.value.quickDials['2'].orEmpty())
+        assertTrue(viewModel.setQuickDial('2', "138 0013 8000"))
+        assertEquals("13800138000", viewModel.state.value.quickDials['2'])
+        assertEquals("已设置快速拨号 2", (events.single() as PhoneEvent.Message).text)
+
+        val reloaded = PhoneViewModel(
+            repository = repo,
+            permissions = permissions,
+            nowMillis = { now },
+            ioDispatcher = Dispatchers.Unconfined,
+            externalScope = scope,
+            speedDialStore = speedDialStore,
+        )
+        assertEquals("13800138000", reloaded.state.value.quickDials['2'])
+
+        viewModel.clearQuickDial('2')
+        assertNull(viewModel.state.value.quickDials['2'])
+        val cleared = PhoneViewModel(
+            repository = repo,
+            permissions = permissions,
+            nowMillis = { now },
+            ioDispatcher = Dispatchers.Unconfined,
+            externalScope = scope,
+            speedDialStore = speedDialStore,
+        )
+        assertTrue(cleared.state.value.quickDials.isEmpty())
+        assertEvents(
+            PhoneEvent.Message("已设置快速拨号 2"),
+            PhoneEvent.Message("已清除快速拨号 2"),
+        )
+    }
+
+    @Test
+    fun quickDialInvalidSaveIsRejectedAndKeepsState() {
+        assertFalse(viewModel.setQuickDial('3', "abc"))
+        assertFalse(viewModel.setQuickDial('3', "*100#"))
+        assertFalse(viewModel.setQuickDial('*', "10086"))
+        assertTrue(viewModel.state.value.quickDials.isEmpty())
+        assertEvents(
+            PhoneEvent.Message("号码无效，无法保存"),
+            PhoneEvent.Message("号码无效，无法保存"),
+        )
+    }
+
+    @Test
+    fun quickDialStartCallUsesAssignedNumber() {
+        assertFalse(viewModel.startQuickDial('1'))
+        permissions.callPhone = true
+        assertTrue(viewModel.setQuickDial('1', "10086"))
+        events.clear()
+
+        assertTrue(viewModel.startQuickDial('1'))
+        assertEvents(PhoneEvent.LaunchDirectCall("10086"))
+        assertFalse(viewModel.startQuickDial('2'))
     }
 
     @Test

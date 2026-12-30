@@ -30,6 +30,7 @@ data class PhoneUiState(
     val tab: PhoneTab = PhoneTab.DIALER,
     val dialInput: String = "",
     val dialMatches: List<PhoneContact> = emptyList(),
+    val quickDials: Map<Char, String> = emptyMap(),
     val callLogPermission: PermissionUiState = PermissionUiState.CHECKING,
     val callLogs: List<CallLogEntry> = emptyList(),
     val callLogSections: List<CallLogSection> = emptyList(),

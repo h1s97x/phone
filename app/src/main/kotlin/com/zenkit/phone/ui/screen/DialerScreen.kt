@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -30,7 +31,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,18 +46,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.zenkit.phone.domain.dialer.DialKey
 import com.zenkit.phone.domain.dialer.DialKeypad
 import com.zenkit.phone.domain.dialer.DialerInput
+import com.zenkit.phone.domain.dialer.QuickDial
 import com.zenkit.phone.domain.format.PhoneNumber
 import com.zenkit.phone.domain.model.PhoneContact
 import com.zenkit.phone.ui.PermissionUiState
@@ -64,6 +73,7 @@ import com.zenkit.phone.ui.components.AppIcon
 import com.zenkit.phone.ui.components.ContactAvatar
 import com.zenkit.phone.ui.components.PhoneIconKind
 import com.zenkit.phone.ui.components.PhoneMotion
+import com.zenkit.phone.ui.components.PillButton
 import com.zenkit.phone.ui.components.Reveal
 import com.zenkit.phone.ui.components.RowCallButton
 import com.zenkit.phone.ui.components.pressScale
@@ -85,6 +95,7 @@ fun DialerScreen(
     val numberReady = canDial && PhoneNumber.isStandardLength(state.dialInput)
     val animatedIds = remember { hashSetOf<Long>() }
     var fallbackContact by remember { mutableStateOf<PhoneContact?>(null) }
+    var quickDialSlot by remember { mutableStateOf<Char?>(null) }
 
     Column(modifier = modifier.fillMaxSize()) {
         Column(
@@ -143,8 +154,9 @@ fun DialerScreen(
                 ) {
                     val hint = when {
                         state.dialInput.isNotEmpty() -> "没有匹配的联系人"
-                        state.contactsPermission == PermissionUiState.GRANTED -> "输入号码或拼音首字母联想联系人，长按 0 输入 +"
-                        else -> "输入号码或拼音首字母联想联系人；允许联系人权限后可联想本地联系人"
+                        state.contactsPermission == PermissionUiState.GRANTED ->
+                            "输入号码或拼音首字母联想联系人；长按 0 输入 +，长按 1–9 快速拨号"
+                        else -> "输入号码或拼音首字母联想联系人；允许联系人权限后可联想本地联系人，长按 1–9 快速拨号"
                     }
                     Text(
                         text = hint,
@@ -182,8 +194,15 @@ fun DialerScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 28.dp),
+            quickDials = state.quickDials,
             onDigit = viewModel::onDigit,
-            onZeroLongPress = viewModel::onZeroLongPress,
+            onLongPress = { key ->
+                if (key == '0') {
+                    viewModel.onZeroLongPress()
+                } else if (QuickDial.isSlot(key)) {
+                    quickDialSlot = key
+                }
+            },
         )
 
         Row(
@@ -220,6 +239,198 @@ fun DialerScreen(
             onNotify = viewModel::notify,
             onDismiss = { fallbackContact = null },
         )
+    }
+
+    quickDialSlot?.let { slot ->
+        QuickDialDialog(
+            slot = slot,
+            assigned = state.quickDials[slot],
+            onDial = {
+                quickDialSlot = null
+                viewModel.startQuickDial(slot)
+            },
+            onSave = { raw ->
+                if (viewModel.setQuickDial(slot, raw)) quickDialSlot = null
+            },
+            onClear = {
+                viewModel.clearQuickDial(slot)
+                quickDialSlot = null
+            },
+            onDismiss = { quickDialSlot = null },
+        )
+    }
+}
+
+@Composable
+private fun QuickDialDialog(
+    slot: Char,
+    assigned: String?,
+    onDial: () -> Unit,
+    onSave: (String) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val palette = LocalPhonePalette.current
+    val haptics = rememberPhoneHaptics()
+    var input by remember(slot) { mutableStateOf(assigned.orEmpty()) }
+    val normalized = QuickDial.normalize(input)
+    val showError = input.isNotBlank() && normalized == null
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp),
+            shape = PhoneShapes.Card,
+            color = palette.surface,
+            contentColor = palette.text,
+            tonalElevation = 0.dp,
+            border = BorderStroke(1.dp, palette.hairline),
+            shadowElevation = if (palette.isDark) 0.dp else 18.dp,
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(PhoneShapes.CardSmall)
+                            .background(palette.accentSoft),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AppIcon(
+                            kind = if (slot == '1') PhoneIconKind.Voicemail else PhoneIconKind.Call,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp),
+                            tint = palette.onAccentSoft,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = QuickDial.title(slot),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = palette.text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "长按键盘 $slot 打开；绑定后可直接拨打",
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                            color = palette.muted,
+                            maxLines = 2,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "电话号码",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.muted,
+                )
+                Spacer(Modifier.height(6.dp))
+                BasicTextField(
+                    value = input,
+                    onValueChange = { if (it.length <= DialerInput.MAX_LENGTH + 6) input = it },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = palette.text,
+                        fontSize = 18.sp,
+                    ),
+                    cursorBrush = SolidColor(palette.accent),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Phone,
+                        imeAction = ImeAction.Done,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(PhoneShapes.Control)
+                        .background(palette.surfaceAlt)
+                        .border(1.dp, palette.hairline, PhoneShapes.Control)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (input.isEmpty()) {
+                                Text(
+                                    text = "输入要绑定的号码",
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp),
+                                    color = palette.muted,
+                                )
+                            }
+                            inner()
+                        }
+                    },
+                )
+                if (showError) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "请输入有效的电话号码（不含字母或 USSD）",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                        color = palette.danger,
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (assigned != null) {
+                        PillButton(
+                            label = "拨打",
+                            primary = true,
+                            onClick = onDial,
+                            modifier = Modifier.weight(1f),
+                            icon = PhoneIconKind.Call,
+                        )
+                        PillButton(
+                            label = "保存",
+                            primary = false,
+                            enabled = normalized != null,
+                            onClick = { normalized?.let(onSave) },
+                            modifier = Modifier.weight(1f),
+                            icon = PhoneIconKind.Check,
+                        )
+                    } else {
+                        PillButton(
+                            label = "保存",
+                            primary = true,
+                            enabled = normalized != null,
+                            onClick = { normalized?.let(onSave) },
+                            modifier = Modifier.weight(1f),
+                            icon = PhoneIconKind.Check,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (assigned != null) {
+                        Text(
+                            text = "清除绑定",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = palette.danger,
+                            modifier = Modifier
+                                .clip(PhoneShapes.Pill)
+                                .clickable(role = Role.Button) {
+                                    haptics.tick()
+                                    onClear()
+                                }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = "取消",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = palette.muted,
+                        modifier = Modifier
+                            .clip(PhoneShapes.Pill)
+                            .clickable(role = Role.Button) {
+                                haptics.tick()
+                                onDismiss()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -468,8 +679,9 @@ private fun DialDisplay(state: PhoneUiState) {
 
 @Composable
 private fun DialPad(
+    quickDials: Map<Char, String>,
     onDigit: (Char) -> Unit,
-    onZeroLongPress: () -> Unit,
+    onLongPress: (Char) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -483,10 +695,16 @@ private fun DialPad(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 row.forEach { key ->
+                    val hasLongPress = key.digit == '0' || QuickDial.isSlot(key.digit)
                     DialKeyButton(
                         key = key,
+                        assigned = key.digit in quickDials,
                         onClick = { onDigit(key.digit) },
-                        onLongClick = if (key.digit == '0') onZeroLongPress else null,
+                        onLongClick = if (hasLongPress) {
+                            { onLongPress(key.digit) }
+                        } else {
+                            null
+                        },
                     )
                 }
             }
@@ -498,6 +716,7 @@ private fun DialPad(
 @Composable
 private fun DialKeyButton(
     key: DialKey,
+    assigned: Boolean,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
 ) {
@@ -552,6 +771,16 @@ private fun DialKeyButton(
                     fontWeight = FontWeight.Normal,
                 )
             }
+        }
+        if (assigned) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 11.dp, end = 11.dp)
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(palette.accent),
+            )
         }
     }
 }
