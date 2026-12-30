@@ -42,6 +42,22 @@ class ContactSearchTest {
     }
 
     @Test
+    fun searchBySurnamePolyphonePinyinAndInitials() {
+        val list = listOf(
+            PhoneContact(1, "曾明", "13600000001"),
+            PhoneContact(2, "单英", "13600000002"),
+            PhoneContact(3, "尉迟明", "13600000003"),
+        )
+        assertEquals(listOf("曾明"), ContactSearch.filter(list, "zm").map { it.name })
+        assertEquals(listOf("曾明"), ContactSearch.filter(list, "zeng").map { it.name })
+        assertEquals(listOf("单英"), ContactSearch.filter(list, "sy").map { it.name })
+        assertEquals(listOf("单英"), ContactSearch.filter(list, "shan").map { it.name })
+        assertEquals(listOf("尉迟明"), ContactSearch.filter(list, "ycm").map { it.name })
+        assertEquals(listOf("尉迟明"), ContactSearch.filter(list, "yuchi").map { it.name })
+        assertEquals(emptyList(), ContactSearch.filter(list, "ceng").map { it.name })
+    }
+
+    @Test
     fun searchByFullPinyinPrefix() {
         assertEquals(listOf("张三"), ContactSearch.filter(contacts, "zhangsan").map { it.name })
         assertEquals(listOf("张三"), ContactSearch.filter(contacts, "zhang").map { it.name })

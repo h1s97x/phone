@@ -16,6 +16,13 @@ class ContactIndexTest {
     fun letterOfMapsChineseLatinAndFallbackSymbols() {
         assertEquals('Z', ContactIndex.letterOf("张三"))
         assertEquals('L', ContactIndex.letterOf("李四"))
+        assertEquals('Z', ContactIndex.letterOf("曾明"))
+        assertEquals('S', ContactIndex.letterOf("单英"))
+        assertEquals('O', ContactIndex.letterOf("区明"))
+        assertEquals('Q', ContactIndex.letterOf("仇华"))
+        assertEquals('X', ContactIndex.letterOf("解军"))
+        assertEquals('Y', ContactIndex.letterOf("乐英"))
+        assertEquals('Y', ContactIndex.letterOf("尉迟明"))
         assertEquals('A', ContactIndex.letterOf("阿一"))
         assertEquals('A', ContactIndex.letterOf("Alice"))
         assertEquals('B', ContactIndex.letterOf("  bob "))

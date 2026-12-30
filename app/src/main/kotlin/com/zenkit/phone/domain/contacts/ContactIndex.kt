@@ -25,7 +25,7 @@ object ContactIndex {
         if (first in 'A'..'Z') return first
         if (first in 'a'..'z') return first.uppercaseChar()
         if (!Pinyin.isCjk(first)) return '#'
-        val initial = Pinyin.initialOf(first)
+        val initial = Pinyin.surnameInitialOf(name)
         return if (initial in 'A'..'Z') initial else '#'
     }
 
