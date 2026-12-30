@@ -95,6 +95,85 @@ class CallLogRulesTest {
         assertEquals(listOf(2L), CallLogRules.filter(entries, "+86 1391234", false).map { it.id })
     }
 
+    @Test
+    fun filterMatchesPinyinInitialsFullPinyinAndSpacedQueries() {
+        val contacts = listOf(
+            PhoneContact(1, "张三", "13800138000"),
+            PhoneContact(2, "李四", "+86 139-1234-5678"),
+        )
+        val directory = CallLogRules.directory(contacts)
+        val contactDirectory = CallLogRules.contactDirectory(contacts)
+        val entries = listOf(
+            entry(1, "13800138000", null, CallType.MISSED),
+            entry(2, "+86 13912345678", null, CallType.OUTGOING),
+        )
+
+        assertEquals(listOf(1L), CallLogRules.filter(entries, "zs", false, directory, contactDirectory).map { it.id })
+        assertEquals(listOf(1L), CallLogRules.filter(entries, "ZS", false, directory, contactDirectory).map { it.id })
+        assertEquals(listOf(1L), CallLogRules.filter(entries, "z s", false, directory, contactDirectory).map { it.id })
+        assertEquals(listOf(1L), CallLogRules.filter(entries, "zhang", false, directory, contactDirectory).map { it.id })
+        assertEquals(
+            listOf(1L),
+            CallLogRules.filter(entries, "zhang san", false, directory, contactDirectory).map { it.id },
+        )
+        assertEquals(
+            listOf(1L),
+            CallLogRules.filter(entries, "zhangsan", false, directory, contactDirectory).map { it.id },
+        )
+        assertEquals(listOf(2L), CallLogRules.filter(entries, "ls", false, directory, contactDirectory).map { it.id })
+        assertEquals(listOf(2L), CallLogRules.filter(entries, "lisi", false, directory, contactDirectory).map { it.id })
+        // 仅支持拼音前缀匹配，中间片段不命中。
+        assertTrue(CallLogRules.filter(entries, "ang", false, directory, contactDirectory).isEmpty())
+    }
+
+    @Test
+    fun filterMatchesT9DigitsForContactAndCachedNames() {
+        val contacts = listOf(PhoneContact(1, "张三", "13800138000"))
+        val directory = CallLogRules.directory(contacts)
+        val contactDirectory = CallLogRules.contactDirectory(contacts)
+        val entries = listOf(
+            entry(1, "13800138000"),
+            entry(2, "18600001111", "王五"),
+        )
+
+        assertEquals(listOf(1L), CallLogRules.filter(entries, "97", false, directory, contactDirectory).map { it.id })
+        assertTrue(CallLogRules.filter(entries, "974", false, directory, contactDirectory).isEmpty())
+        assertEquals(listOf(2L), CallLogRules.filter(entries, "99", false, directory, contactDirectory).map { it.id })
+        // 未授予联系人权限、只有缓存姓名时仍可按拼音与 T9 搜索。
+        val cachedOnly = listOf(entry(3, "18600002222", "王五"))
+        assertEquals(listOf(3L), CallLogRules.filter(cachedOnly, "ww", false).map { it.id })
+        assertEquals(listOf(3L), CallLogRules.filter(cachedOnly, "wangwu", false).map { it.id })
+        assertEquals(listOf(3L), CallLogRules.filter(cachedOnly, "99", false).map { it.id })
+    }
+
+    @Test
+    fun filterMatchesAllNumbersOfResolvedContact() {
+        val zhang = PhoneContact(
+            id = 1,
+            name = "张三",
+            number = "13800138000",
+            numbers = listOf("13800138000", "010-88886666"),
+        )
+        val contacts = listOf(zhang)
+        val directory = CallLogRules.directory(contacts)
+        val contactDirectory = CallLogRules.contactDirectory(contacts)
+        val entries = listOf(
+            entry(1, "13800138000"),
+            entry(2, "13912345678"),
+        )
+
+        // 记录显示的是主号码，但搜索联系人名下座机同样命中。
+        assertEquals(listOf(1L), CallLogRules.filter(entries, "8888", false, directory, contactDirectory).map { it.id })
+        assertEquals(listOf(1L), CallLogRules.filter(entries, "0108888", false, directory, contactDirectory).map { it.id })
+        assertEquals(
+            listOf(1L),
+            CallLogRules.filter(entries, "010-88886666", false, directory, contactDirectory).map { it.id },
+        )
+        // 不传 directory 时也能通过 contacts 解析姓名与全部号码。
+        assertEquals(listOf(1L), CallLogRules.filter(entries, "zs", false, contacts = contactDirectory).map { it.id })
+        assertTrue(CallLogRules.filter(entries, "55555555", false, directory, contactDirectory).isEmpty())
+    }
+
     // ---------- merge ----------
 
     @Test

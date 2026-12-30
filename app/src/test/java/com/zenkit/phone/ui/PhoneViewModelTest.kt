@@ -521,6 +521,44 @@ class PhoneViewModelTest {
     }
 
     @Test
+    fun callLogQueryMatchesPinyinT9AndAllContactNumbers() {
+        permissions.callLog = true
+        permissions.contacts = true
+        repo.contacts = listOf(
+            PhoneContact(
+                id = 1,
+                name = "张三",
+                number = "13800138000",
+                numbers = listOf("13800138000", "010-88886666"),
+            ),
+            PhoneContact(id = 2, name = "李四", number = "13912345678"),
+        )
+        repo.callLogs = listOf(
+            entry(1, "13800138000", type = CallType.MISSED, dateMillis = millis(2026, 12, 28, 9, 30)),
+            entry(2, "13912345678", type = CallType.OUTGOING, dateMillis = millis(2026, 12, 27, 23, 0)),
+        )
+        viewModel.onResume()
+
+        viewModel.onCallLogQueryChange("zs")
+        assertEquals(listOf(1L), viewModel.state.value.callLogSections.flatMap { it.entries }.map { it.id })
+
+        viewModel.onCallLogQueryChange("97")
+        assertEquals(listOf(1L), viewModel.state.value.callLogSections.flatMap { it.entries }.map { it.id })
+
+        viewModel.onCallLogQueryChange("8888")
+        assertEquals(listOf(1L), viewModel.state.value.callLogSections.flatMap { it.entries }.map { it.id })
+
+        viewModel.onCallLogQueryChange("lisi")
+        assertEquals(listOf(2L), viewModel.state.value.callLogSections.flatMap { it.entries }.map { it.id })
+
+        viewModel.onCallLogQueryChange("LS")
+        assertEquals(listOf(2L), viewModel.state.value.callLogSections.flatMap { it.entries }.map { it.id })
+
+        viewModel.onCallLogQueryChange("不存在")
+        assertTrue(viewModel.state.value.callLogSections.isEmpty())
+    }
+
+    @Test
     fun nonAdjacentSameDayEntriesAreMergedInSections() {
         permissions.callLog = true
         repo.callLogs = listOf(

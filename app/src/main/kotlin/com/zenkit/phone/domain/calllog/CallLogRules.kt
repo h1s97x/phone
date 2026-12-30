@@ -1,6 +1,8 @@
 package com.zenkit.phone.domain.calllog
 
+import com.zenkit.phone.domain.dialer.DialMatcher
 import com.zenkit.phone.domain.format.PhoneNumber
+import com.zenkit.phone.domain.index.Pinyin
 import com.zenkit.phone.domain.model.CallLogEntry
 import com.zenkit.phone.domain.model.CallLogSection
 import com.zenkit.phone.domain.model.CallType
@@ -46,26 +48,72 @@ object CallLogRules {
         return contacts[key]
     }
 
-    /** 按号码 / 姓名关键词与「仅未接」筛选，保留原有顺序。 */
+    /**
+     * 按姓名 / 拼音首字母 / 全拼 / T9 / 号码关键词与「仅未接」筛选，保留原有顺序。
+     *
+     * 传入 [contacts]（规范号码 → 联系人）时，会同时匹配该联系人名下的全部号码；
+     * 不传时仍可按记录缓存姓名或 [directory] 补全的姓名做拼音与 T9 匹配。
+     */
     fun filter(
         entries: List<CallLogEntry>,
         query: String,
         missedOnly: Boolean,
         directory: Map<String, String> = emptyMap(),
+        contacts: Map<String, PhoneContact> = emptyMap(),
     ): List<CallLogEntry> {
         val q = query.trim()
+        if (q.isEmpty()) {
+            return entries.filter { !missedOnly || it.type == CallType.MISSED }
+        }
+        // 拼音查询允许带空格（如「zhang san」「z s」），比对时去掉空白。
+        val qCompact = q.filterNot { it.isWhitespace() }
+        val upper = qCompact.uppercase()
+        val lower = qCompact.lowercase()
+        val hasLetters = upper.any { it in 'A'..'Z' }
+        val t9Query = if (qCompact.isNotEmpty() && qCompact.all { it in '2'..'9' }) qCompact else ""
         val qDigits = q.filter { it.isDigit() }
         val qKey = if (qDigits.isEmpty()) "" else PhoneNumber.canonicalKey(q).ifEmpty { qDigits }
         return entries.filter { entry ->
             if (missedOnly && entry.type != CallType.MISSED) return@filter false
-            if (q.isEmpty()) return@filter true
             val number = entry.number.trim()
             val hasNumber = isUsableNumber(number)
+            val entryKey = if (hasNumber) PhoneNumber.canonicalKey(number) else ""
+            val contact = if (entryKey.isEmpty()) null else contacts[entryKey]
             val title = displayTitle(entry, directory)
-            title.contains(q, ignoreCase = true) ||
-                (hasNumber && number.contains(q, ignoreCase = true)) ||
-                (hasNumber && qKey.isNotEmpty() && PhoneNumber.canonicalKey(number).contains(qKey))
+            val names = buildList {
+                add(title)
+                val contactName = contact?.name?.trim().orEmpty()
+                if (contactName.isNotEmpty() && contactName != title) add(contactName)
+            }
+            if (names.any { matchesName(it, q, upper, lower, hasLetters, t9Query) }) return@filter true
+
+            val numbers = buildList {
+                if (hasNumber) add(number)
+                contact?.numbers?.forEach { add(it) }
+                if (contact != null && contact.numbers.isEmpty()) add(contact.number)
+            }
+            numbers.any { raw ->
+                val trimmed = raw.trim()
+                if (!isUsableNumber(trimmed)) return@any false
+                trimmed.contains(q, ignoreCase = true) ||
+                    (qKey.isNotEmpty() && PhoneNumber.canonicalKey(trimmed).contains(qKey))
+            }
         }
+    }
+
+    private fun matchesName(
+        name: String,
+        q: String,
+        upper: String,
+        lower: String,
+        hasLetters: Boolean,
+        t9Query: String,
+    ): Boolean {
+        if (name.isBlank()) return false
+        if (name.contains(q, ignoreCase = true)) return true
+        if (upper.isNotEmpty() && Pinyin.initials(name).startsWith(upper)) return true
+        if (hasLetters && Pinyin.fullPinyin(name).startsWith(lower)) return true
+        return t9Query.isNotEmpty() && DialMatcher.t9Key(name).contains(t9Query)
     }
 
     /**

@@ -145,7 +145,7 @@ fun CallLogScreen(
                 PhoneSearchField(
                     query = state.callLogQuery,
                     onQueryChange = viewModel::onCallLogQueryChange,
-                    placeholder = "按号码或姓名筛选",
+                    placeholder = "按姓名、拼音或号码筛选",
                 )
                 Spacer(Modifier.height(10.dp))
                 Row(
@@ -181,12 +181,12 @@ fun CallLogScreen(
                     icon = PhoneIconKind.Recents,
                     mode = state.callLogPermission,
                     onboardingTitle = "查看通话记录",
-                    onboardingDescription = "允许访问系统通话记录后，这里会按时间分组展示来电、去电和未接来电，并支持按号码或姓名筛选。",
+                    onboardingDescription = "允许访问系统通话记录后，这里会按时间分组展示来电、去电和未接来电，并支持按姓名、拼音首字母、T9 数字或号码筛选。",
                     deniedTitle = "需要通话记录权限",
                     deniedDescription = "你之前拒绝了通话记录权限，暂时无法显示通话记录。可以点击下方按钮重新授权，或前往系统设置开启「电话」权限。",
                     points = listOf(
                         "读取通话记录" to "展示来电、去电与未接来电，按今天 / 昨天 / 日期分组",
-                        "匹配本机联系人" to "用本地联系人补全号码姓名，支持按号码或姓名筛选",
+                        "匹配本机联系人" to "用本地联系人补全号码姓名，支持按姓名、拼音、T9 或全部号码筛选",
                         "完全离线" to "不申请网络权限，通话记录不会离开本机",
                     ),
                     allowLabel = "允许访问通话记录",
@@ -244,7 +244,7 @@ fun CallLogScreen(
                                 Text("没有匹配的通话记录", style = MaterialTheme.typography.titleMedium, color = palette.text)
                                 Spacer(Modifier.height(6.dp))
                                 Text(
-                                    "没有符合当前筛选条件的记录，试试其他号码或姓名关键词。",
+                                    "没有符合当前筛选条件的记录，试试姓名、拼音、T9 或号码关键词。",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = palette.muted,
                                     textAlign = TextAlign.Center,
