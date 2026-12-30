@@ -1,9 +1,12 @@
 package com.zenkit.phone.ui.screen
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -27,7 +30,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -96,6 +102,7 @@ fun CallLogScreen(
     val animatedIds = remember { hashSetOf<Long>() }
     var detailEntry by remember { mutableStateOf<CallLogEntry?>(null) }
     var fallbackContact by remember { mutableStateOf<PhoneContact?>(null) }
+    var expandedIds by remember { mutableStateOf(setOf<Long>()) }
     val openContact: (PhoneContact) -> Unit = { contact ->
         if (!PhoneIntents.openContact(context, contact)) fallbackContact = contact
     }
@@ -280,21 +287,41 @@ fun CallLogScreen(
                                         val last = index == section.entries.size - 1
                                         val animateIn = remember(entry.id) { animatedIds.add(entry.id) }
                                         val matchedContact = CallLogRules.contactOf(entry, contactDirectory)
-                                        Reveal(
-                                            shown = true,
-                                            delayMs = minOf(index, 8) * 24,
-                                            fromHidden = animateIn,
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) {
-                                            CallLogRow(
-                                                entry = entry,
-                                                directory = directory,
-                                                matchedContact = matchedContact,
-                                                shape = PhoneShapes.groupedRow(first, last),
-                                                onCall = { viewModel.startCall(entry.number) },
-                                                onOpenContact = { matchedContact?.let(openContact) },
-                                                onLongPress = { detailEntry = entry },
-                                            )
+                                        val expandable = CallLogRules.hasCallDetails(entry)
+                                        val expanded = entry.id in expandedIds
+                                        Column(Modifier.fillMaxWidth()) {
+                                            Reveal(
+                                                shown = true,
+                                                delayMs = minOf(index, 8) * 24,
+                                                fromHidden = animateIn,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                CallLogRow(
+                                                    entry = entry,
+                                                    directory = directory,
+                                                    matchedContact = matchedContact,
+                                                    shape = PhoneShapes.groupedRow(first, last),
+                                                    expandable = expandable,
+                                                    expanded = expanded,
+                                                    onToggleDetails = {
+                                                        expandedIds = if (expanded) {
+                                                            expandedIds - entry.id
+                                                        } else {
+                                                            expandedIds + entry.id
+                                                        }
+                                                    },
+                                                    onCall = { viewModel.startCall(entry.number) },
+                                                    onOpenContact = { matchedContact?.let(openContact) },
+                                                    onLongPress = { detailEntry = entry },
+                                                )
+                                            }
+                                            AnimatedVisibility(
+                                                visible = expandable && expanded,
+                                                enter = expandVertically(tween(220)) + fadeIn(tween(180)),
+                                                exit = shrinkVertically(tween(180)) + fadeOut(tween(120)),
+                                            ) {
+                                                CallLogCallDetails(entry = entry)
+                                            }
                                         }
                                     }
                                 }
@@ -360,6 +387,9 @@ private fun CallLogRow(
     directory: Map<String, String>,
     matchedContact: PhoneContact?,
     shape: Shape,
+    expandable: Boolean,
+    expanded: Boolean,
+    onToggleDetails: () -> Unit,
     onCall: () -> Unit,
     onOpenContact: () -> Unit,
     onLongPress: () -> Unit,
@@ -470,12 +500,77 @@ private fun CallLogRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.width(8.dp))
+        if (expandable) {
+            Spacer(Modifier.width(4.dp))
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button) {
+                        haptics.tick()
+                        onToggleDetails()
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                AppIcon(
+                    kind = PhoneIconKind.ChevronRight,
+                    contentDescription = if (expanded) "收起通话明细" else "展开 ${entry.repeatCount} 次通话明细",
+                    modifier = Modifier
+                        .size(16.dp)
+                        .rotate(if (expanded) 90f else 0f),
+                    tint = palette.muted,
+                    strokeWidth = 2.dp,
+                )
+            }
+        }
+        Spacer(Modifier.width(4.dp))
         RowCallButton(
             description = if (dialable) "拨打 $title" else "号码不可拨打",
             onClick = onCall,
             enabled = dialable,
         )
+    }
+}
+
+/** 合并记录展开后的每次通话明细：时间 + 当次通话结果 / 时长。 */
+@Composable
+private fun CallLogCallDetails(
+    entry: CallLogEntry,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalPhonePalette.current
+    val lines = remember(entry) { CallLogRules.callTexts(entry) }
+    val detailColor = if (entry.type == CallType.MISSED) palette.danger else palette.text
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(PhoneShapes.CardSmall)
+            .background(palette.surfaceAlt)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        lines.forEachIndexed { index, line ->
+            if (index > 0) Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = line.time,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                    color = palette.muted,
+                    modifier = Modifier.width(48.dp),
+                )
+                Text(
+                    text = line.detail,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                    color = detailColor,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 
@@ -500,6 +595,7 @@ private fun CallLogDetailDialog(
     val contactName = entry.cachedName?.trim()?.takeIf { it.isNotEmpty() }
         ?: directory[PhoneNumber.canonicalKey(entry.number)]
     val items = remember(entry) { CallLogRules.detailItems(entry) }
+    val callTexts = remember(entry) { CallLogRules.callTexts(entry) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -513,7 +609,11 @@ private fun CallLogDetailDialog(
             border = BorderStroke(1.dp, palette.hairline),
             shadowElevation = if (palette.isDark) 0.dp else 18.dp,
         ) {
-            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp)) {
+            Column(
+                modifier = Modifier
+                    .padding(horizontal = 18.dp, vertical = 18.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 if (matchedContact != null) {
                     val openContact = {
                         haptics.tick()
@@ -584,6 +684,43 @@ private fun CallLogDetailDialog(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                        }
+                    }
+                }
+                if (callTexts.size > 1) {
+                    Spacer(Modifier.height(10.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(PhoneShapes.CardSmall)
+                            .background(palette.surfaceAlt)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                    ) {
+                        Text(
+                            text = "通话明细",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
+                            color = palette.text,
+                        )
+                        Spacer(Modifier.height(7.dp))
+                        callTexts.forEachIndexed { index, line ->
+                            if (index > 0) Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = line.time,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                                    color = palette.muted,
+                                    modifier = Modifier.width(48.dp),
+                                )
+                                Text(
+                                    text = line.detail,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (entry.type == CallType.MISSED) palette.danger else palette.text,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                         }
                     }
                 }

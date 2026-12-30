@@ -962,4 +962,23 @@ class PhoneViewModelTest {
         assertEquals("ls", state.contactsQuery)
         assertEquals("1", state.dialInput)
     }
+
+    @Test
+    fun mergedCallLogSectionKeepsIndividualCallDetails() {
+        permissions.callLog = true
+        repo.callLogs = listOf(
+            entry(1, "13800138000", type = CallType.INCOMING, dateMillis = millis(2026, 12, 28, 9, 30), durationSeconds = 30),
+            entry(2, "138 0013 8000", type = CallType.INCOMING, dateMillis = millis(2026, 12, 28, 9, 10), durationSeconds = 15),
+        )
+        viewModel.onResume()
+
+        val section = viewModel.state.value.callLogSections.single()
+        val merged = section.entries.single()
+        assertEquals("今天", section.title)
+        assertEquals(2, merged.repeatCount)
+        assertEquals(45, merged.durationSeconds)
+        assertEquals(listOf(1L, 2L), merged.calls.map { it.id })
+        assertEquals(listOf(30L, 15L), merged.calls.map { it.durationSeconds })
+        assertTrue(CallLogRules.hasCallDetails(merged))
+    }
 }

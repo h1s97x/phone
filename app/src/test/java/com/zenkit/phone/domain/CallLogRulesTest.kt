@@ -1,6 +1,7 @@
 package com.zenkit.phone.domain
 
 import com.zenkit.phone.domain.calllog.CallLogRules
+import com.zenkit.phone.domain.model.CallLogCall
 import com.zenkit.phone.domain.model.CallLogEntry
 import com.zenkit.phone.domain.model.CallType
 import com.zenkit.phone.domain.model.PhoneContact
@@ -9,6 +10,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class CallLogRulesTest {
@@ -513,5 +515,73 @@ class CallLogRulesTest {
         val merged = CallLogRules.merge(entries, zone)
         assertEquals("新名字", merged.single().cachedName)
         assertEquals(2, merged.single().repeatCount)
+    }
+
+    // ---------- 合并记录逐次明细 ----------
+
+    @Test
+    fun mergeKeepsEachCallDetailNewestFirst() {
+        val entries = listOf(
+            entry(1, "13800138000", null, CallType.INCOMING, millis(2026, 12, 28, 9, 30), 30),
+            entry(2, "13800138000", null, CallType.INCOMING, millis(2026, 12, 28, 9, 20), 45),
+            entry(3, "+86 138 0013 8000", null, CallType.INCOMING, millis(2026, 12, 28, 9, 10), 10),
+            entry(4, "13912345678", null, CallType.OUTGOING, millis(2026, 12, 28, 8, 0), 5),
+        )
+        val merged = CallLogRules.merge(entries, zone)
+        val mergedDetails = merged[0].calls
+        assertEquals(
+            listOf(
+                CallLogCall(1, millis(2026, 12, 28, 9, 30), 30),
+                CallLogCall(2, millis(2026, 12, 28, 9, 20), 45),
+                CallLogCall(3, millis(2026, 12, 28, 9, 10), 10),
+            ),
+            mergedDetails,
+        )
+        assertTrue(CallLogRules.hasCallDetails(merged[0]))
+        assertEquals(mergedDetails, CallLogRules.callsOf(merged[0]))
+
+        // 未合并的单条记录没有显式明细，按自身退化为一条且不可展开。
+        assertTrue(merged[1].calls.isEmpty())
+        assertFalse(CallLogRules.hasCallDetails(merged[1]))
+        assertEquals(
+            listOf(CallLogCall(4, millis(2026, 12, 28, 8, 0), 5)),
+            CallLogRules.callsOf(merged[1]),
+        )
+    }
+
+    @Test
+    fun callTextsFormatEachMergedCallAndFallbackForSingle() {
+        val incoming = CallLogRules.merge(
+            listOf(
+                entry(1, "13800138000", type = CallType.INCOMING, dateMillis = millis(2026, 12, 28, 9, 30), durationSeconds = 80),
+                entry(2, "13800138000", type = CallType.INCOMING, dateMillis = millis(2026, 12, 28, 9, 20), durationSeconds = 0),
+            ),
+            zone,
+        ).single()
+        assertEquals(
+            listOf(
+                CallLogRules.CallLogCallText("09:30", "通话 1分20秒"),
+                CallLogRules.CallLogCallText("09:20", "未接通"),
+            ),
+            CallLogRules.callTexts(incoming, zone),
+        )
+
+        val missed = CallLogRules.merge(
+            listOf(
+                entry(3, "10086", type = CallType.MISSED, dateMillis = millis(2026, 12, 28, 8, 5)),
+                entry(4, "10086", type = CallType.MISSED, dateMillis = millis(2026, 12, 28, 8, 0)),
+            ),
+            zone,
+        ).single()
+        assertEquals(
+            listOf(
+                CallLogRules.CallLogCallText("08:05", "未接来电"),
+                CallLogRules.CallLogCallText("08:00", "未接来电"),
+            ),
+            CallLogRules.callTexts(missed, zone),
+        )
+
+        val single = entry(5, "10010", type = CallType.OUTGOING, dateMillis = millis(2026, 12, 28, 7, 45), durationSeconds = 12)
+        assertEquals(listOf(CallLogRules.CallLogCallText("07:45", "通话 12秒")), CallLogRules.callTexts(single, zone))
     }
 }

@@ -3,6 +3,7 @@ package com.zenkit.phone.domain.calllog
 import com.zenkit.phone.domain.dialer.DialMatcher
 import com.zenkit.phone.domain.format.PhoneNumber
 import com.zenkit.phone.domain.index.Pinyin
+import com.zenkit.phone.domain.model.CallLogCall
 import com.zenkit.phone.domain.model.CallLogEntry
 import com.zenkit.phone.domain.model.CallLogSection
 import com.zenkit.phone.domain.model.CallType
@@ -118,8 +119,8 @@ object CallLogRules {
 
     /**
      * 合并同一天内相同号码、相同类型的通话记录（即使中间夹着其他号码）：
-     * 保留最新一条的时间与类型，累加通话时长与重复次数，结果按最新时间倒序。
-     * 输入无需预先排序；号码为空或未知（`-1`）以及跨天的记录不参与合并。
+     * 保留最新一条的时间与类型，累加通话时长与重复次数，并保留每次通话明细（按时间倒序），
+     * 结果按最新时间倒序。输入无需预先排序；号码为空或未知（`-1`）以及跨天的记录不参与合并。
      */
     fun merge(entries: List<CallLogEntry>, zone: ZoneId = ZoneId.systemDefault()): List<CallLogEntry> {
         if (entries.size < 2) return entries
@@ -131,10 +132,12 @@ object CallLogRules {
             val existingIndex = if (key == null) null else indexByKey[key]
             if (existingIndex != null) {
                 val existing = result[existingIndex]
+                val mergedCalls = (callsOf(existing) + callsOf(entry)).sortedByDescending { it.dateMillis }
                 result[existingIndex] = existing.copy(
                     durationSeconds = existing.durationSeconds + entry.durationSeconds,
                     cachedName = existing.cachedName?.takeIf { it.isNotBlank() } ?: entry.cachedName,
                     repeatCount = existing.repeatCount + entry.repeatCount,
+                    calls = mergedCalls,
                 )
             } else {
                 if (key != null) indexByKey[key] = result.size
@@ -143,6 +146,27 @@ object CallLogRules {
         }
         return result
     }
+
+    /** 取记录包含的每次通话明细；原始单条记录没有显式明细时退化为自身一条。 */
+    fun callsOf(entry: CallLogEntry): List<CallLogCall> =
+        entry.calls.ifEmpty { listOf(CallLogCall(entry.id, entry.dateMillis, entry.durationSeconds)) }
+
+    /** 是否为包含多次通话的合并记录（可展开查看每次明细）。 */
+    fun hasCallDetails(entry: CallLogEntry): Boolean = callsOf(entry).size > 1
+
+    /** 合并记录展开后每次通话的展示文本：时间（HH:mm）与当次结果 / 时长。 */
+    data class CallLogCallText(val time: String, val detail: String)
+
+    fun callTexts(entry: CallLogEntry, zone: ZoneId = ZoneId.systemDefault()): List<CallLogCallText> =
+        callsOf(entry).map { call ->
+            val single = entry.copy(
+                dateMillis = call.dateMillis,
+                durationSeconds = call.durationSeconds,
+                repeatCount = 1,
+                calls = emptyList(),
+            )
+            CallLogCallText(time = timeText(call.dateMillis, zone), detail = detailText(single))
+        }
 
     private fun mergeKey(entry: CallLogEntry, zone: ZoneId): String? {
         val raw = entry.number.trim()
