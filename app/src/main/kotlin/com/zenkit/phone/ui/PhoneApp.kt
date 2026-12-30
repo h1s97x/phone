@@ -22,13 +22,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
@@ -170,6 +173,7 @@ fun PhoneApp(viewModel: PhoneViewModel) {
 
         FloatingCapsuleNav(
             selected = state.tab,
+            missedCount = state.missedCount,
             onSelected = viewModel::selectTab,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -201,6 +205,7 @@ fun PhoneApp(viewModel: PhoneViewModel) {
 @Composable
 private fun FloatingCapsuleNav(
     selected: PhoneTab,
+    missedCount: Int,
     onSelected: (PhoneTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -257,17 +262,41 @@ private fun FloatingCapsuleNav(
                         .padding(horizontal = 15.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    AppIcon(
-                        kind = tabIcon(tab),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(22.dp)
-                            .graphicsLayer {
-                                scaleX = iconScale
-                                scaleY = iconScale
-                            },
-                        tint = content,
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        AppIcon(
+                            kind = tabIcon(tab),
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                },
+                            tint = content,
+                        )
+                        val badge = if (tab == PhoneTab.RECENTS) missedBadgeText(missedCount) else null
+                        if (badge != null) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 11.dp, y = (-7).dp)
+                                    .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                                    .clip(CircleShape)
+                                    .background(palette.danger)
+                                    .padding(horizontal = 4.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = badge,
+                                    color = palette.onDanger,
+                                    fontSize = 9.sp,
+                                    lineHeight = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(3.dp))
                     Text(
                         text = tab.label,

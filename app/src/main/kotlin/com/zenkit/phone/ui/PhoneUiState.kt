@@ -56,6 +56,13 @@ data class PhoneUiState(
         get() = callLogLoaded && callLogs.size >= callLogLimit && callLogLimit < PhoneRepository.MAX_CALL_LOG_LIMIT
 }
 
+/** 底部导航未接来电角标文案：0 不显示，超过 99 显示 99+。 */
+fun missedBadgeText(count: Int): String? = when {
+    count <= 0 -> null
+    count > 99 -> "99+"
+    else -> count.toString()
+}
+
 sealed interface PhoneEvent {
     data class Message(val text: String) : PhoneEvent
     data class RequestPermission(val permission: String) : PhoneEvent
