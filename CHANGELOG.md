@@ -6,6 +6,25 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+## [0.0.6] - 2027-01-01
+
+本版本为 CI 与覆盖率工程铺设：补齐 PR 检查流水线并启用 Kover 覆盖率门槛；不改变业务功能、不新增运行时依赖；版本号由 0.0.5 升至 0.0.6（`VERSION_CODE=6`）。
+
+### Added
+
+- CNB `.cnb.yml` 新增 `main.pull_request` 的 `pull-request-check` 流水线：PR 创建、重新打开或源分支推送时，与 `main.push` 的 `build-and-test` 一样运行 `:app:testDebugUnitTest`、`:app:assembleDebug`、`:app:ktlintCheck`、`:app:koverXmlReportDebug`、`:app:koverVerifyDebug`；`sync-to-github` 仍仅在 `main.push` 执行，PR 作业不引用密钥。
+- `app/build.gradle.kts` 新增 Kover debug 变体验证规则：行覆盖率最低 30%（`minBound(30)`），低于门槛时 `:app:koverVerifyDebug` 失败并阻断流水线；Kover 插件保持 `0.9.11`，未新增运行时依赖。
+- `README.md` 新增「CI 与覆盖率」说明；`docs/ENGINEERING.md` 更新为当前 14 个测试类 / 177 项单测与最新覆盖率基线；`TODO.md` 同步 0.0.6 工程记录与未验证项。
+
+### Changed
+
+- 覆盖率基线（2027-01-01，`:app` debug 变体，仅 JVM 单测）：行 33.74%（1639 / 4858）、指令 34.11%（16363 / 47973）、分支 38.26%（813 / 2125）、方法 40.83%（187 / 458）、类 42.45%（45 / 106）。门槛 30% 低于当前行覆盖率约 3.7 个百分点，用于防止覆盖率回退；统计范围包含 Compose UI、系统数据层实现与 `BuildConfig` 等，不含 `androidTest` / 真机插桩。
+- 版本号 `0.0.5` → `0.0.6`（`VERSION_CODE=6`）；未申请 `INTERNET` 权限，未引入第三方 SDK。
+
+### 验证
+
+- 单元测试 177 个全部通过（14 个测试类，0 失败 / 0 跳过）；`:app:testDebugUnitTest`、`:app:assembleDebug`、`:app:ktlintCheck`、`:app:koverXmlReportDebug`、`:app:koverVerifyDebug` 均通过；`app/build/outputs/apk/debug/app-debug.apk` 大小 10,898,567 字节（约 10.4 MB），SHA-256 `5aea12489662976d75cae066de380249facfbe18af452b1b704b7f31fcef2dd4`，版本 `0.0.6`（`VERSION_CODE=6`）；未在 CNB 远端触发流水线，未在真机 / 模拟器上实测。
+
 ## [0.0.5] - 2026-12-31
 
 ### Added

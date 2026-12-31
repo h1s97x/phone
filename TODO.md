@@ -1,6 +1,12 @@
 # TODO
 
-ZenKit 电话（com.zenkit.phone）v0.0.5 的后续待办与已知缺口，按优先级排列。已完成项见 `CHANGELOG.md`，限制说明见 `README.md`。
+ZenKit 电话（com.zenkit.phone）v0.0.6 的后续待办与已知缺口，按优先级排列。已完成项见 `CHANGELOG.md`，限制说明见 `README.md`。
+
+## 0.0.6（CI 与覆盖率铺设）
+
+- **已完成**：CNB `.cnb.yml` 增加 `main.pull_request` 的 `pull-request-check`，与 `main.push` 的 `build-and-test` 均运行 `:app:testDebugUnitTest`、`:app:assembleDebug`、`:app:ktlintCheck`、`:app:koverXmlReportDebug`、`:app:koverVerifyDebug`；`sync-to-github` 仍只在 `main.push` 执行且 PR 作业不引用密钥。`app/build.gradle.kts` 增加 Kover debug 变体验证规则（行覆盖率最低 30%，`minBound(30)`）；README 增加「CI 与覆盖率」说明，`docs/ENGINEERING.md` 更新到当前基线。
+- **静态验证**：JVM 单测 177 个全过（14 个测试类），`:app:testDebugUnitTest`、`:app:assembleDebug`、`:app:ktlintCheck`、`:app:koverXmlReportDebug`、`:app:koverVerifyDebug` 均通过；覆盖率（debug 变体，JVM 单测）：行 33.74%（1639 / 4858）、指令 34.11%（16363 / 47973）、分支 38.26%（813 / 2125）、方法 40.83%（187 / 458）、类 42.45%（45 / 106）；版本号 `0.0.6`（`VERSION_CODE=6`），未申请 `INTERNET` 权限，未引入新运行时依赖或第三方 SDK。
+- **未验证**：CNB 远端的 `main.push` 构建、`pull_request` 触发、Docker 构建 / Gradle 缓存与 GitHub 同步未在本机实测，仅验证了 `.cnb.yml` YAML 结构与本地等效 Gradle 命令。
 
 ## P0 · 设备验收步骤（代码已就绪，尚未在设备上验证）
 
@@ -57,7 +63,7 @@ ZenKit 电话（com.zenkit.phone）v0.0.5 的后续待办与已知缺口，按�
 
 - [ ] 为 `SystemPhoneRepository` 增加设备端 / 仪器化测试；为 Compose 界面补充 UI 测试（当前仅 `PhoneViewModel` 及纯 Kotlin 层有单测；需要模拟器 / 真机运行）
 - [ ] 超大通话记录 / 联系人（数千条）首次加载性能评估（需要真机大数据量实测）
-- [ ] Release 签名配置、混淆规则与 CI（`.cnb.yml`）；签名与远端仓库待统一处理（不在本轮范围内）
+- [ ] Release 签名配置与混淆规则；仓库已配置 CNB 流水线（`main.push` 的 `build-and-test` / `sync-to-github` 与 `main.pull_request` 的 `pull-request-check`），并启用 Kover 行覆盖率 30% 门槛；Release 签名与混淆仍待统一处理（不在本轮范围内）
 - [ ] 评估将 `PhonePalette`、`AppIcon`、`PillButton`、`Pinyin`、`PhoneNumber` 等下沉至 `zenkit-common`（本仓库未修改共享库；当前 `zenkit-common` 仅有 `Theme.kt` 与 `TopBar.kt`，无拼音检索、头像、号码解析实现可复用，故本轮仍保留本仓本地实现，待公共库统一安排）
 
 ## 明确不做（MVP 范围外）

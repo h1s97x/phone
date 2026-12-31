@@ -1,6 +1,6 @@
 # 电话
 
-Android 原生拨号应用（当前版本 `0.0.5`），简体中文界面，贴合国内使用习惯：拨号盘支持号码与拼音首字母 T9 联想，通话记录按时间分组，联系人可快速搜索并一键拨打。数据来自系统通话记录与联系人，纯本地运行；与 ZenKit 联系人 / 系统通讯录打通，不保存私有通讯录副本。
+Android 原生拨号应用（当前版本 `0.0.6`），简体中文界面，贴合国内使用习惯：拨号盘支持号码与拼音首字母 T9 联想，通话记录按时间分组，联系人可快速搜索并一键拨打。数据来自系统通话记录与联系人，纯本地运行；与 ZenKit 联系人 / 系统通讯录打通，不保存私有通讯录副本。
 
 ## 主要功能
 
@@ -33,6 +33,27 @@ Android 原生拨号应用（当前版本 `0.0.5`），简体中文界面，贴�
 ```
 
 构建产物位于 `app/build/outputs/apk/debug/app-debug.apk`，可通过 `adb install` 安装。单元测试使用 `./gradlew :app:testDebugUnitTest`。
+
+## CI 与覆盖率
+
+- **持续集成**：CNB 通过 `.cnb.yml` 与 `ci/android.Dockerfile`（JDK 17 + Android SDK 36）运行流水线，并挂载 `gradle:/root/.gradle:copy-on-write` 缓存：
+  - 推送 `main`：`build-and-test` 运行 `:app:testDebugUnitTest`、`:app:assembleDebug`、`:app:ktlintCheck`、`:app:koverXmlReportDebug`、`:app:koverVerifyDebug`；同一推送还会由 `sync-to-github` 同步到 GitHub 同名仓库。
+  - Pull Request 到 `main`：`pull-request-check` 运行同样的测试、构建、ktlint 与覆盖率检查；不引用密钥、不同步 GitHub。
+- **覆盖率**：使用 Kover Gradle 插件 `0.9.11`（Apache-2.0），仅统计 `:app` debug 变体的本地 JVM 单元测试（14 个测试类 / 177 项测试），不包含 `androidTest` / 真机插桩测试；统计范围包含 Compose UI、系统数据层实现与 `BuildConfig` 等，未新增运行时依赖。
+- **最低门槛**：`app/build.gradle.kts` 的 Kover 验证规则要求 debug 变体行覆盖率（LINE）不低于 **30%**（`minBound(30)`），低于门槛时 `koverVerifyDebug` 失败并阻断流水线。
+- **当前基线（2027-01-01）**：行 33.74%（1639 / 4858）、指令 34.11%（16363 / 47973）、分支 38.26%（813 / 2125）、方法 40.83%（187 / 458）、类 42.45%（45 / 106）。门槛 30% 低于当前行覆盖率约 3.7 个百分点，留出 3–5 个百分点余量防止回退。
+- **本地执行**：
+
+  ```bash
+  # 单测、构建、ktlint 与覆盖率门槛一次跑完
+  ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:ktlintCheck \
+    :app:koverXmlReportDebug :app:koverVerifyDebug
+
+  # 单独生成 HTML / XML 覆盖率报告（会自动运行 debug 单测）
+  ./gradlew :app:koverHtmlReportDebug :app:koverXmlReportDebug
+  ```
+
+  覆盖率报告位于 `app/build/reports/kover/htmlDebug/index.html` 与 `app/build/reports/kover/reportDebug.xml`。
 
 ## 权限与隐私
 
